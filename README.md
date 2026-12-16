@@ -588,6 +588,7 @@ python scripts/check_image_provider.py --mock   # 不联网，只验证链路
 
 **接口变化**：
    - `POST /api/v1/generate/text` 新增 `count`（1–4）与 `output_mode`（`lineart` / `concept` / `auto`）。
+   - `POST /api/v1/generate/text` 请求体与 `POST /api/v1/generate/image` 表单新增可选 `negative_prompt`（最长 500 字符）；留空时使用模板自动生成的负向提示词，非空时覆盖模板值。
    - 响应新增 `images`、`prompt_used`、`negative_prompt`、`provider`、`model`、`fallback`。
 
 **实现细节**：火山方舟用 `response_format=b64_json` 直接取图；硅基流动的 URL 只有 1 小时有效期，后端会立即转存到 `static/generated/`。`lineart` 模式默认做纯黑白净化（`IMAGE_CLEAN_LINE_ART=1`），避免灰底和抗锯齿灰边影响后续工艺解析。
@@ -604,8 +605,9 @@ python scripts/check_image_provider.py --mock   # 不联网，只验证链路
 包含统一正向 / 反向基底、板鞋 / 老爹鞋 / 马丁靴 / 网面运动鞋的品类补充，
 以及 15 条用户示例描述。默认要求白底、纯黑干净线稿、裁片分离平铺、无 3D/阴影/文字。
 
-> 负向提示词由 `app/services/llm_prompt.py` 的模板自动生成，并通过响应里的
-> `negative_prompt` 返回；请求侧暂不支持自定义 `negative_prompt`。
+> 负向提示词由 `app/services/llm_prompt.py` 的模板自动生成，也可在请求中通过可选的
+> `negative_prompt` 自定义覆盖；留空时使用模板默认值，最终生效值通过响应里的
+> `negative_prompt` 返回。
 
 ---
 
@@ -623,4 +625,3 @@ python scripts/check_image_provider.py --mock   # 不联网，只验证链路
 - 车间工单创建、编辑、下发、状态流转、工单 PDF 与工艺 PDF
 
 后续可在现有接口与数据结构基础上逐步替换为真实 AI、真实开版数据与生产级业务系统。
-
