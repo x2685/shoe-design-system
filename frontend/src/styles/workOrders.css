@@ -1,0 +1,254 @@
+/* ---------- 车间工单 ---------- */
+.orders-page {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 28px 28px 64px;
+}
+
+.orders-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.orders-head h1 {
+  margin: 0;
+  font-size: 34px;
+  letter-spacing: -0.02em;
+}
+
+.orders-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.orders-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.status-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.status-tab {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: #fafbfc;
+  color: var(--steel);
+  padding: 5px 10px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.status-tab.active {
+  border-color: var(--accent);
+  background: #fff0ea;
+  color: var(--accent-dark);
+}
+
+.orders-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.filter-input {
+  width: 120px;
+}
+
+.filter-input.wide {
+  width: 220px;
+}
+
+.orders-table-card {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--panel);
+}
+
+.orders-table-card .el-table {
+  --el-table-border-color: var(--line);
+  --el-table-header-bg-color: #fafbfc;
+  --el-table-row-hover-bg-color: #fff7f3;
+  font-size: 11.5px;
+}
+
+.orders-empty {
+  padding: 54px 24px;
+  text-align: center;
+}
+
+.orders-empty h3 {
+  margin: 8px 0;
+  font-size: 22px;
+}
+
+.orders-empty p {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.orders-pager {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding: 10px 14px;
+}
+
+/* 新建 / 编辑表单 */
+.order-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 16px;
+}
+
+.order-form-grid .span-2 {
+  grid-column: 1 / -1;
+}
+
+/* 预览抽屉 */
+.order-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 24px 40px;
+}
+
+.detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.detail-head h2 {
+  margin: 4px 0 8px;
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+.detail-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.detail-tags .mono {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.detail-section {
+  border-top: 1px dashed var(--line);
+  padding-top: 14px;
+}
+
+.detail-section h3 {
+  margin: 0 0 10px;
+  color: #8a949d;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+}
+
+.info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.info-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: #fafbfc;
+}
+
+.info-grid span {
+  color: #8a949d;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+}
+
+.info-grid strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.detail-remark {
+  margin: 0;
+  color: var(--steel);
+  font-size: 12.5px;
+  line-height: 1.8;
+  white-space: pre-line;
+}
+
+.status-actions,
+.export-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.detail-hint {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@media (max-width: 720px) {
+  .orders-page {
+    padding: 20px 16px 48px;
+  }
+
+  .orders-head h1 {
+    font-size: 28px;
+  }
+
+  .order-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-input,
+  .filter-input.wide {
+    width: 100%;
+  }
+
+  .orders-search {
+    width: 100%;
+  }
+
+  .info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .el-drawer {
+    width: 100% !important;
+  }
+}

@@ -1,0 +1,234 @@
+{
+  "version": "1.0",
+  "title": "鞋面草图提示词库",
+  "description": "用于文生鞋面的 2D 展开裁片工程线稿提示词库",
+  "output_spec": {
+    "subject": "2D flattened shoe upper pattern pieces",
+    "view": "orthographic top-down flat layout, no perspective",
+    "layout": "separated pattern pieces with clear gaps",
+    "background": "pure white",
+    "lines": "clean solid black monoline, uniform line weight, closed contours",
+    "style": "CAD pattern draft / engineering blueprint line art",
+    "required_elements": [
+      "toe cap",
+      "tongue",
+      "eyestay",
+      "quarter panels",
+      "heel counter",
+      "collar",
+      "lace holes",
+      "perforations",
+      "stitching lines",
+      "seam allowances",
+      "notches",
+      "fold lines"
+    ],
+    "forbidden": [
+      "3D",
+      "perspective",
+      "shading",
+      "gradient",
+      "color fill",
+      "fabric or leather texture",
+      "background scene",
+      "human",
+      "foot",
+      "text",
+      "watermark",
+      "logo"
+    ],
+    "recommended_sizes": [
+      { "width": 1024, "height": 1024, "note": "当前前端默认方形" },
+      { "width": 1280, "height": 960, "note": "横向裁片平铺 4:3" }
+    ]
+  },
+  "assembly": {
+    "positive": "统一正向基底 + 品类正向补充 + 用户示例描述 + 版式补充",
+    "negative": "统一反向基底 + 品类反向补充",
+    "style_suggestion": "工程线稿 / engineering line art",
+    "annotation_note": "默认要求纯净线稿并在反向中排除文字；如需裁片编号、尺寸线，建议生成后后期标注，避免模型文字乱码。"
+  },
+  "positive_base": {
+    "zh": "2D鞋面展开裁片工程线稿，正交俯视视图，鞋面裁片平铺并彼此分离，裁片之间留有清晰间隔；纯白背景，干净纯黑单线，线宽均匀，轮廓闭合；CAD纸样/工程制图风格；清晰表现鞋头、鞋舌、鞋眼片、侧帮、后跟、领口、鞋带孔、冲孔、车线、缝份、对位缺口、折线；无填充、无颜色、无阴影、无渐变、无材质纹理、无透视、无3D、无背景场景；居中构图，四周留白，高清锐利，印刷级线稿。",
+    "en": "2D flattened shoe upper pattern pieces, disassembled flat-lay layout, orthographic top-down technical drawing, separated pattern pieces with clear gaps, pure white background, clean solid black monoline outlines, uniform line weight, closed contours, CAD pattern draft / engineering blueprint style; clearly show toe cap, tongue, eyestay, quarter panels, heel counter, collar, lace holes, perforations, stitching lines, seam allowances, notches, fold lines; no fill, no color, no shading, no gradient, no fabric or leather texture, no perspective, no 3D, no background scene; centered composition, generous white margin, high resolution, crisp vector-like line art, print-ready."
+  },
+  "negative_base": {
+    "zh": "3D渲染，立体鞋模，透视，等轴测，摄影，产品照片，真实质感，人物，脚，人台，阴影，高光，反光，渐变，填充色，彩色，皮革纹理，布料纹理，背景，地面，场景，噪点，模糊，低分辨率，断线，开口轮廓，重复线条，杂乱线条，结构错误，多余鞋带，水印，logo，品牌名，签名，边框，文字，字母，数字，裁切，低对比度。",
+    "en": "3D render, 3D shoe model, perspective, isometric view, photograph, product photo, realistic, human, foot, mannequin, shadows, highlights, reflections, gradient, color fill, colors, leather texture, fabric texture, background, floor, scene, noise, blurry, low resolution, broken lines, open contours, double lines, messy lines, distorted structure, extra laces, watermark, logo, brand name, signature, frame, border, text, letters, numbers, cropped, low contrast."
+  },
+  "category_guidance": {
+    "board_shoe": {
+      "label": "板鞋",
+      "positive_add": {
+        "zh": "低帮板鞋鞋面，帆布或光面皮革，鞋头包边，鞋眼片，侧帮，鞋舌，后跟贴片，平整大底轮廓，简洁分割，少量车线。",
+        "en": "low-top skate shoe upper, canvas or smooth leather, toe cap, eyestay, quarter panel, tongue, heel counter, flat sole outline, minimal panel splits, clean stitching."
+      },
+      "negative_add": {
+        "zh": "高帮靴筒，厚老爹底，重型齿底，复杂装甲式叠加。",
+        "en": "high boot shaft, thick chunky dad sole, heavy lug outsole, complex armored overlays."
+      }
+    },
+    "dad_shoe": {
+      "label": "老爹鞋",
+      "positive_add": {
+        "zh": "复古老爹鞋鞋面，多层网布与皮革叠加，复杂裁片分割，厚层鞋底轮廓，反光条，鞋带环，侧面支撑结构。",
+        "en": "retro chunky dad shoe upper, layered mesh and leather overlays, complex panel splits, thick layered midsole outline, reflective strips, lace loops, side support structure."
+      },
+      "negative_add": {
+        "zh": "薄平底，极简单片鞋面，低矮竞速鞋型。",
+        "en": "thin flat sole, minimalist one-piece upper, low-profile racing silhouette."
+      }
+    },
+    "martin_boot": {
+      "label": "马丁靴",
+      "positive_add": {
+        "zh": "高帮靴筒，8孔鞋眼排，鞋舌，脚踝领口，后跟拉环，外露车线，厚齿底轮廓，多段靴筒裁片，加固鞋头。",
+        "en": "high boot shaft, 8-eyelet lacing, tongue, ankle collar, heel pull tab, exposed welt stitching, thick lug sole outline, multi-panel shaft, reinforced toe cap."
+      },
+      "negative_add": {
+        "zh": "低帮运动鞋，网面跑鞋鞋面，薄平底，帆布滑板鞋。",
+        "en": "low-top sneaker, mesh running upper, thin flat sole, canvas skate shoe."
+      }
+    },
+    "mesh_runner": {
+      "label": "网面运动鞋",
+      "positive_add": {
+        "zh": "工程网布鞋面，大网眼透气区，热熔支撑，鞋头防撞，侧向支撑笼，动态鞋带，轻量流线裁片，冲孔细节。",
+        "en": "engineered mesh running shoe upper, large ventilation zones, hot-melt reinforcement, toe bumper, side support cage, dynamic lacing, lightweight streamlined panels, perforations."
+      },
+      "negative_add": {
+        "zh": "皮革靴子，厚老爹底，正式皮鞋，帆布高帮。",
+        "en": "leather boot, heavy chunky sole, formal leather shoe, canvas high-top."
+      }
+    }
+  },
+  "examples": [
+    {
+      "id": "board-01",
+      "category": "board_shoe",
+      "name": "经典低帮帆布板鞋",
+      "user_description": "经典低帮帆布板鞋鞋面，鞋头包边、鞋眼片、鞋舌、侧帮和后跟贴片，少量分割，平整大底轮廓。",
+      "positive_add_zh": "低帮帆布板鞋，鞋头包边，鞋眼片，鞋舌，侧帮，后跟贴片，平整大底，简洁分割。",
+      "positive_add_en": "classic low-top canvas skate shoe upper, toe cap, eyestay, tongue, quarter panel, heel counter, flat sole outline, minimal panel splits."
+    },
+    {
+      "id": "board-02",
+      "category": "board_shoe",
+      "name": "极简光面皮革板鞋",
+      "user_description": "极简光面皮革板鞋，鞋头打孔，单侧车线，窄鞋眼片，干净大面。",
+      "positive_add_zh": "光面皮革板鞋，鞋头冲孔，单侧车线，窄鞋眼片，大面积简洁裁片。",
+      "positive_add_en": "minimal smooth leather sneaker upper, perforated toe cap, single side stitching, slim eyestay, clean large panels."
+    },
+    {
+      "id": "board-03",
+      "category": "board_shoe",
+      "name": "复古滑板鞋",
+      "user_description": "复古滑板鞋，厚鞋舌、宽鞋眼片、侧帮折线、后跟标贴与耐磨包边。",
+      "positive_add_zh": "复古滑板鞋，厚鞋舌，宽鞋眼片，侧帮折线，后跟贴片，耐磨鞋头包边。",
+      "positive_add_en": "retro skate shoe upper, thick tongue, wide eyestay, side quarter fold lines, heel patch, abrasion-resistant toe bumper."
+    },
+    {
+      "id": "board-04",
+      "category": "board_shoe",
+      "name": "麂皮帆布拼接板鞋",
+      "user_description": "麂皮与帆布拼接板鞋，鞋头、侧帮、后跟多裁片分割，双车线。",
+      "positive_add_zh": "麂皮与帆布拼接，鞋头/侧帮/后跟多裁片，双车线，拼接板鞋。",
+      "positive_add_en": "suede and canvas paneled skate shoe upper, separate toe/quarter/heel panels, double stitching."
+    },
+    {
+      "id": "dad-01",
+      "category": "dad_shoe",
+      "name": "复古多层老爹鞋",
+      "user_description": "复古多层老爹鞋，网布与皮革叠加，复杂裁片，厚底轮廓。",
+      "positive_add_zh": "复古老爹鞋，网布与皮革叠加，复杂裁片分割，厚层鞋底轮廓。",
+      "positive_add_en": "retro chunky dad shoe upper, layered mesh and leather overlays, complex panel splits, thick layered midsole outline."
+    },
+    {
+      "id": "dad-02",
+      "category": "dad_shoe",
+      "name": "机能老爹鞋",
+      "user_description": "机能老爹鞋，TPU 支撑片、反光条、鞋带环与模块化裁片。",
+      "positive_add_zh": "机能老爹鞋，TPU 支撑片，反光条，鞋带环，模块化裁片。",
+      "positive_add_en": "technical chunky dad shoe upper, TPU support overlays, reflective strips, lace loops, modular panel construction."
+    },
+    {
+      "id": "dad-03",
+      "category": "dad_shoe",
+      "name": "轻量大网眼老爹鞋",
+      "user_description": "轻量大网眼老爹鞋，大网眼鞋面、热熔支撑、轻量厚底。",
+      "positive_add_zh": "轻量大网眼老爹鞋，大网眼鞋面，热熔支撑，轻量厚底。",
+      "positive_add_en": "lightweight chunky dad shoe upper, large mesh panels, hot-melt reinforcement, lightweight thick sole outline."
+    },
+    {
+      "id": "dad-04",
+      "category": "dad_shoe",
+      "name": "拼色老爹鞋",
+      "user_description": "拼色老爹鞋，鞋头、侧帮、后跟分色裁片，层次叠加。",
+      "positive_add_zh": "拼色老爹鞋，鞋头/侧帮/后跟分色裁片，层次叠加，复杂分割。",
+      "positive_add_en": "color-blocked chunky dad shoe upper, separate toe/quarter/heel panels, layered overlays."
+    },
+    {
+      "id": "boot-01",
+      "category": "martin_boot",
+      "name": "经典8孔马丁靴",
+      "user_description": "经典 8 孔马丁靴，高帮靴筒、8 孔鞋眼、后跟拉环、厚齿底。",
+      "positive_add_zh": "经典马丁靴鞋面，高帮靴筒，8 孔鞋眼，后跟拉环，厚齿底轮廓。",
+      "positive_add_en": "classic 8-eyelet Martin boot upper, high shaft, 8-eyelet lacing, heel pull tab, thick lug sole outline."
+    },
+    {
+      "id": "boot-02",
+      "category": "martin_boot",
+      "name": "低帮马丁靴",
+      "user_description": "低帮马丁靴，鞋头包边、侧面松紧布、厚底轮廓。",
+      "positive_add_zh": "低帮马丁靴，鞋头包边，侧面松紧布，厚底轮廓。",
+      "positive_add_en": "low-cut Martin boot upper, reinforced toe cap, side elastic gusset, thick sole outline."
+    },
+    {
+      "id": "boot-03",
+      "category": "martin_boot",
+      "name": "工装马丁靴",
+      "user_description": "工装马丁靴，多段靴筒、外露车线、金属鞋眼、加固鞋头。",
+      "positive_add_zh": "工装马丁靴，多段靴筒，外露车线，金属鞋眼，加固鞋头。",
+      "positive_add_en": "workwear Martin boot upper, multi-panel shaft, exposed stitching, metal eyelets, reinforced toe."
+    },
+    {
+      "id": "boot-04",
+      "category": "martin_boot",
+      "name": "轻量马丁靴",
+      "user_description": "轻量马丁靴，织物靴筒拼接皮革鞋头，轻量鞋底。",
+      "positive_add_zh": "轻量马丁靴，织物靴筒，皮革鞋头拼接，轻量鞋底轮廓。",
+      "positive_add_en": "lightweight Martin boot upper, fabric shaft panels, leather toe cap, lightweight sole outline."
+    },
+    {
+      "id": "mesh-01",
+      "category": "mesh_runner",
+      "name": "轻量网面跑鞋",
+      "user_description": "轻量网面跑鞋，工程网布、热熔支撑、鞋头防撞、流线裁片。",
+      "positive_add_zh": "轻量网面跑鞋，工程网布，热熔支撑，鞋头防撞，流线型裁片。",
+      "positive_add_en": "lightweight mesh running shoe upper, engineered mesh, hot-melt support, toe bumper, streamlined panels."
+    },
+    {
+      "id": "mesh-02",
+      "category": "mesh_runner",
+      "name": "透气训练鞋",
+      "user_description": "透气训练鞋，大网眼、侧向支撑笼、动态鞋带、透气冲孔。",
+      "positive_add_zh": "透气训练鞋，大网眼，侧向支撑笼，动态鞋带，冲孔透气区。",
+      "positive_add_en": "breathable training shoe upper, large mesh ventilation, side support cage, dynamic lacing, perforations."
+    },
+    {
+      "id": "mesh-03",
+      "category": "mesh_runner",
+      "name": "竞速跑鞋",
+      "user_description": "竞速跑鞋，单层网布、流线型裁片、冲孔鞋面、极简鞋眼片。",
+      "positive_add_zh": "竞速跑鞋，单层网布，流线型裁片，冲孔鞋面，极简鞋眼片。",
+      "positive_add_en": "racing running shoe upper, single-layer mesh, streamlined panel splits, perforated upper, minimal eyestay."
+    }
+  ],
+  "integration_notes": {
+    "api": "POST /api/v1/generate/text",
+    "current_fields": ["prompt", "style", "width", "height", "project_id"],
+    "recommended_style": "工程线稿",
+    "negative_prompt_note": "当前后端请求模型尚未提供 negative_prompt。接入真实图像模型时建议新增 negative_prompt 字段并传递给模型；若不支持独立反向提示，可将反向词以 avoid: 形式拼接到正向提示词。",
+    "placeholder_note": "当前 image_model.py 为占位实现，提示词暂不参与真实生成。"
+  }
+}

@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 本地密钥与个人配置
+.env
+.env.local
+
+# 本地数据与上传产物
+data/*.db
+data/*.sqlite3
+static/uploads/*
+static/generated/*
+static/analyzed/*
+static/materials/*
+!static/uploads/.gitkeep
+!static/generated/.gitkeep
+!static/analyzed/.gitkeep
+!static/materials/.gitkeep
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
