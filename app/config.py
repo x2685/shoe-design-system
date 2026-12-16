@@ -48,7 +48,11 @@ for _dir in (DATA_DIR, UPLOAD_DIR, GENERATED_DIR, ANALYZED_DIR, MATERIALS_DIR):
     _dir.mkdir(parents=True, exist_ok=True)
 
 # SQLite 连接串（绝对路径，避免工作目录切换导致找不到库文件）
-DATABASE_URL = f"sqlite:///{(DATA_DIR / 'shoe_design.db').as_posix()}"
+# 默认 data/shoe_design.db；测试或临时环境可用 SHOE_DATABASE_URL 覆盖
+DATABASE_URL = (
+    os.getenv("SHOE_DATABASE_URL", "").strip()
+    or f"sqlite:///{(DATA_DIR / 'shoe_design.db').as_posix()}"
+)
 
 API_PREFIX = "/api/v1"
 STATIC_URL = "/static"
