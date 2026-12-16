@@ -39,6 +39,7 @@ def generate_from_text(payload: TextGenerateRequest, db: Session = Depends(get_d
         height=payload.height,
         count=payload.count,
         output_mode=payload.output_mode,
+        negative_prompt=payload.negative_prompt,
     )
     image_urls = _save_images(outcome, prefix="text")
     if not image_urls:
@@ -81,6 +82,11 @@ def generate_from_image(
         pattern="^(auto|lineart|concept)$",
         description="输出模式：lineart / concept / auto",
     ),
+    negative_prompt: str = Form(
+        "",
+        max_length=500,
+        description="自定义负向提示词，留空使用模板自动生成值",
+    ),
     db: Session = Depends(get_db),
 ):
     """接收参考图片与修改指令，调用图像编辑模型返回鞋面图并记录。"""
@@ -95,6 +101,7 @@ def generate_from_image(
         instruction,
         count=count,
         output_mode=output_mode,
+        negative_prompt=negative_prompt,
     )
     image_urls = _save_images(outcome, prefix="img2img")
     if not image_urls:

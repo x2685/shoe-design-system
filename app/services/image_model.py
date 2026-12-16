@@ -37,10 +37,12 @@ def generate_upper_from_text(
     height: int = 1024,
     count: int = 1,
     output_mode: str = "auto",
+    negative_prompt: str = "",
 ) -> GenerationOutcome:
     """文生鞋面：结构化提示词 → 真实模型 → 线稿净化。"""
     brief = llm_prompt.parse_brief(prompt, style=style, output_mode=output_mode)
-    positive, negative, size = llm_prompt.build_prompts(brief, width, height)
+    positive, auto_negative, size = llm_prompt.build_prompts(brief, width, height)
+    negative = (negative_prompt or "").strip() or auto_negative
     count = max(1, min(int(count), 4))
 
     fallback_reason = ""
@@ -73,10 +75,12 @@ def generate_upper_from_image(
     height: int = 1024,
     count: int = 1,
     output_mode: str = "auto",
+    negative_prompt: str = "",
 ) -> GenerationOutcome:
     """图生鞋面：参考图 + 指令 → 真实编辑模型 → 线稿净化。"""
     brief = llm_prompt.parse_brief(instruction, output_mode=output_mode)
-    positive, negative, size = llm_prompt.build_prompts(brief, width, height)
+    positive, auto_negative, size = llm_prompt.build_prompts(brief, width, height)
+    negative = (negative_prompt or "").strip() or auto_negative
     positive = f"{positive} 修改要求：{instruction.strip()}。"
     count = max(1, min(int(count), 4))
 

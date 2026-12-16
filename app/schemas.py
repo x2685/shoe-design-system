@@ -20,6 +20,11 @@ class TextGenerateRequest(BaseModel):
         pattern="^(auto|lineart|concept)$",
         description="输出模式：lineart 工程线稿 / concept 效果图 / auto 自动判断",
     )
+    negative_prompt: str = Field(
+        "",
+        max_length=500,
+        description="自定义负向提示词，留空使用模板自动生成值",
+    )
 
 
 class GenerateResponse(BaseModel):
