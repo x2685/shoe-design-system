@@ -58,6 +58,35 @@
   font-size: 16px;
 }
 
+/* 草稿状态提示 */
+.draft-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 3px 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 2px;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
+.draft-hint::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.draft-hint.is-restored {
+  border-style: solid;
+  border-color: var(--accent);
+  background: #fff0ea;
+  color: var(--accent-dark);
+}
+
 .material-badge {
   display: inline-flex;
   max-width: 100%;

@@ -12,6 +12,13 @@
           <p class="wb-project-meta mono">
             {{ project ? padId(project.id) : 'LOADING…' }}
           </p>
+          <p
+            v-if="draftHint"
+            class="draft-hint mono"
+            :class="{ 'is-restored': draftStatus === 'restored' }"
+          >
+            {{ draftHint }}
+          </p>
         </div>
 
         <section class="wb-section">
@@ -283,8 +290,8 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { CollectionTag, DataAnalysis, MagicStick, Picture } from '@element-plus/icons-vue'
 import AppShell from '../layouts/AppShell.vue'
@@ -350,6 +357,7 @@ const busy = computed(
 
 async function loadProject() {
   projectLoading.value = true
+  suppressAutosave.value = true
   try {
     const data = await fetchProject(props.id)
     project.value = data
@@ -367,6 +375,10 @@ async function loadProject() {
   } finally {
     projectLoading.value = false
   }
+  // 服务端已保存版本作为“无改动”基线
+  lastSavedSignature.value = currentSignature.value
+  await resolveDraft()
+  suppressAutosave.value = false
 }
 
 function applyTemplate(template) {
@@ -599,6 +611,194 @@ function buildSnapshot(name) {
   }
 }
 
+// ---------- 工作台草稿：按项目维度暂存到 localStorage ----------
+const DRAFT_PREFIX = 'shoe_design_workbench_draft_'
+const DRAFT_DEBOUNCE = 600
+
+const draftKey = computed(() => `${DRAFT_PREFIX}${projectId.value}`)
+const draftStatus = ref('')
+const draftSavedAt = ref('')
+const lastSavedSignature = ref('')
+const suppressAutosave = ref(true)
+const draftPrompting = ref(false)
+let draftTimer = null
+
+// 只比较会进入快照的业务字段，避免 id / saved_at 造成误判
+function snapshotSignature(snapshot) {
+  if (!snapshot) return ''
+  const repaintOps = Array.isArray(snapshot.repaint_ops) ? snapshot.repaint_ops : []
+  const markers = Array.isArray(snapshot.markers) ? snapshot.markers : []
+  return JSON.stringify({
+    base_image: snapshot.base_image || '',
+    repaint_ops: repaintOps.map((op) => [
+      Number(op?.x) || 0,
+      Number(op?.y) || 0,
+      Number(op?.w) || 0,
+      Number(op?.h) || 0,
+      op?.image_url || '',
+    ]),
+    markers: markers.map((marker) => [
+      marker?.label || '',
+      Number(marker?.x) || 0,
+      Number(marker?.y) || 0,
+    ]),
+    prompt: snapshot.prompt || '',
+    style: snapshot.style || '',
+    ref_instruction: snapshot.ref_instruction || '',
+  })
+}
+
+const currentSignature = computed(() =>
+  snapshotSignature({
+    base_image: baseImageUrl.value,
+    repaint_ops: repaintOps.value,
+    markers: markers.value,
+    prompt: prompt.value,
+    style: style.value,
+    ref_instruction: refInstruction.value,
+  }),
+)
+
+const hasUnsavedChanges = computed(
+  () => !projectLoading.value && currentSignature.value !== lastSavedSignature.value,
+)
+
+const draftHint = computed(() => {
+  if (draftStatus.value === 'restored') return '草稿已恢复'
+  if (draftStatus.value === 'saved') {
+    return draftSavedAt.value
+      ? `草稿已自动保存 · ${formatDateTime(draftSavedAt.value)}`
+      : '草稿已自动保存'
+  }
+  return ''
+})
+
+function clearDraftTimer() {
+  if (draftTimer) {
+    clearTimeout(draftTimer)
+    draftTimer = null
+  }
+}
+
+// 清除本地草稿，存储异常不影响工作台继续使用
+function clearDraft() {
+  clearDraftTimer()
+  try {
+    localStorage.removeItem(draftKey.value)
+  } catch {
+    // 隐私模式或存储被禁用时忽略
+  }
+  draftSavedAt.value = ''
+  draftStatus.value = ''
+}
+
+// 读取并校验草稿，损坏数据直接丢弃
+function readDraft() {
+  let raw = ''
+  try {
+    raw = localStorage.getItem(draftKey.value) || ''
+  } catch {
+    return null
+  }
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('invalid draft')
+    }
+    if (typeof parsed.base_image !== 'string') {
+      throw new Error('invalid draft')
+    }
+    return {
+      ...parsed,
+      repaint_ops: Array.isArray(parsed.repaint_ops) ? parsed.repaint_ops : [],
+      markers: Array.isArray(parsed.markers) ? parsed.markers : [],
+      prompt: typeof parsed.prompt === 'string' ? parsed.prompt : '',
+      style: typeof parsed.style === 'string' ? parsed.style : '',
+      ref_instruction:
+        typeof parsed.ref_instruction === 'string' ? parsed.ref_instruction : '',
+    }
+  } catch {
+    try {
+      localStorage.removeItem(draftKey.value)
+    } catch {
+      // ignore
+    }
+    return null
+  }
+}
+
+function persistDraft() {
+  draftTimer = null
+  if (projectLoading.value) return
+  // 与最近一次已保存版本一致时不再保留草稿
+  if (currentSignature.value === lastSavedSignature.value) {
+    clearDraft()
+    return
+  }
+  try {
+    const draft = buildSnapshot('草稿')
+    localStorage.setItem(draftKey.value, JSON.stringify(draft))
+    draftSavedAt.value = draft.saved_at
+    draftStatus.value = 'saved'
+  } catch {
+    // 存储不可用或超出配额：静默降级，不阻断编辑
+  }
+}
+
+function scheduleDraftSave() {
+  clearDraftTimer()
+  draftTimer = setTimeout(persistDraft, DRAFT_DEBOUNCE)
+}
+
+// 把尚未落盘的改动立即写入草稿（路由离开 / 页面卸载时调用）
+function flushDraft() {
+  if (!draftTimer) return
+  clearDraftTimer()
+  persistDraft()
+}
+
+watch(currentSignature, () => {
+  if (suppressAutosave.value) return
+  scheduleDraftSave()
+})
+
+// 进入项目时：草稿与已保存版本不一致才询问是否恢复
+async function resolveDraft() {
+  const draft = readDraft()
+  if (!draft) return
+  if (snapshotSignature(draft) === lastSavedSignature.value) {
+    clearDraft()
+    return
+  }
+  draftPrompting.value = true
+  try {
+    await ElMessageBox.confirm(
+      `检测到本项目有未保存的草稿（${formatDateTime(draft.saved_at)}），是否恢复？`,
+      '发现未保存草稿',
+      {
+        confirmButtonText: '恢复草稿',
+        cancelButtonText: '丢弃草稿',
+        distinguishCancelAndClose: true,
+        type: 'info',
+      },
+    )
+    restoreSnapshot(draft, { silent: true })
+    draftStatus.value = 'restored'
+    ElMessage.success('已恢复草稿')
+  } catch (action) {
+    if (action === 'cancel') {
+      clearDraft()
+      ElMessage.info('已丢弃草稿')
+    } else {
+      // 关闭弹窗：保留草稿，不打断当前编辑
+      draftStatus.value = ''
+    }
+  } finally {
+    draftPrompting.value = false
+  }
+}
+
 // 保存版本：写入项目 meta.versions 与 last_workbench
 async function handleSaveVersion() {
   if (!project.value) {
@@ -638,6 +838,9 @@ async function handleSaveVersion() {
     const updated = await updateProject(projectId.value, payload)
     project.value = updated
     versions.value = nextVersions
+    // 保存成功后基线前移，并清理本地草稿
+    lastSavedSignature.value = currentSignature.value
+    clearDraft()
     ElMessage.success('版本已保存')
   } catch {
     // 统一错误提示
@@ -666,11 +869,44 @@ function restoreSnapshot(snapshot, { silent = false } = {}) {
   }
 }
 
+// ---------- 离开工作台的未保存提醒 ----------
+// 站内路由切换：有未保存改动才拦截确认
+onBeforeRouteLeave(async () => {
+  if (!hasUnsavedChanges.value || draftPrompting.value) return true
+  flushDraft()
+  try {
+    await ElMessageBox.confirm(
+      '当前画布有尚未保存的改动，离开后草稿仍会保留，重新进入项目时可恢复。确定离开吗？',
+      '有未保存的改动',
+      {
+        confirmButtonText: '离开',
+        cancelButtonText: '留在此页',
+        type: 'warning',
+      },
+    )
+    return true
+  } catch {
+    return false
+  }
+})
+
+// 浏览器关闭 / 刷新：交给原生弹窗确认
+function handleBeforeUnload(event) {
+  if (!hasUnsavedChanges.value) return
+  flushDraft()
+  event.preventDefault()
+  event.returnValue = ''
+}
+
 onMounted(async () => {
+  window.addEventListener('beforeunload', handleBeforeUnload)
   await loadProject()
   await applyMaterialFromQuery()
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+  // 卸载时把尚未落盘的改动立即写入草稿
+  flushDraft()
   if (referencePreview.value) URL.revokeObjectURL(referencePreview.value)
 })
 </script>
