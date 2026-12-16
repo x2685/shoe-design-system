@@ -291,7 +291,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { CollectionTag, DataAnalysis, MagicStick, Picture } from '@element-plus/icons-vue'
 import AppShell from '../layouts/AppShell.vue'
@@ -869,11 +869,44 @@ function restoreSnapshot(snapshot, { silent = false } = {}) {
   }
 }
 
+// ---------- 离开工作台的未保存提醒 ----------
+// 站内路由切换：有未保存改动才拦截确认
+onBeforeRouteLeave(async () => {
+  if (!hasUnsavedChanges.value || draftPrompting.value) return true
+  flushDraft()
+  try {
+    await ElMessageBox.confirm(
+      '当前画布有尚未保存的改动，离开后草稿仍会保留，重新进入项目时可恢复。确定离开吗？',
+      '有未保存的改动',
+      {
+        confirmButtonText: '离开',
+        cancelButtonText: '留在此页',
+        type: 'warning',
+      },
+    )
+    return true
+  } catch {
+    return false
+  }
+})
+
+// 浏览器关闭 / 刷新：交给原生弹窗确认
+function handleBeforeUnload(event) {
+  if (!hasUnsavedChanges.value) return
+  flushDraft()
+  event.preventDefault()
+  event.returnValue = ''
+}
+
 onMounted(async () => {
+  window.addEventListener('beforeunload', handleBeforeUnload)
   await loadProject()
   await applyMaterialFromQuery()
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+  // 卸载时把尚未落盘的改动立即写入草稿
+  flushDraft()
   if (referencePreview.value) URL.revokeObjectURL(referencePreview.value)
 })
 </script>
