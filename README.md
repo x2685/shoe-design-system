@@ -32,7 +32,7 @@
 │   │   ├── analyze.py                # 工艺解析（上传图 / URL）
 │   │   ├── projects.py               # 项目新建、保存、列表、详情、删除
 │   │   ├── materials.py              # 素材上传、自动 / 手动标签、检索
-│   │   ├── bom.py                    # BOM 核算、记录列表 / 详情 / 删除
+│   │   ├── bom.py                    # BOM 核算、记录列表 / 详情 / 删除 / CSV 导出
 │   │   └── work_orders.py            # 工单创建、编辑、状态、查询、PDF
 │   ├── services/
 │   │   ├── __init__.py
@@ -329,7 +329,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 - 解析：`POST /analyze`、`POST /analyze/from-url`
 - 项目：`GET/POST /projects`、`GET/PUT/DELETE /projects/{id}`
 - 素材：`POST /materials/upload`、`GET /materials`、`GET /materials/tags`、`PUT /materials/{id}/tags`
-- BOM：`POST /bom/calculate`、`GET /bom`、`GET /bom/{id}`
+- BOM：`POST /bom/calculate`、`GET /bom`、`GET /bom/{id}`、`DELETE /bom/{id}`、`GET /bom/{id}/csv`
 - 工单：`POST /work-orders`、`GET /work-orders`、`GET /work-orders/{id}`、`PUT /work-orders/{id}`、`PATCH /work-orders/{id}/status`、`GET /work-orders/{id}/pdf`
 
 ---
@@ -410,8 +410,9 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 - 摘要：净面积、含损耗面积、面料用量、预估金额。
 - 面料用量表、辅料清单（缝纫线 / 冲孔配件 / 粘合胶）。
 - 损耗预估条与裁片明细。
-- 点击「导出 CSV」下载物料清单（UTF-8，可用 Excel 打开）。
-- 核算记录出现在左下历史列表。
+- 点击「导出 CSV」由后端生成并下载物料清单（文件名 `BOM_{id}_{YYYYMMDD}.csv`，UTF-8 带 BOM，可用 Excel / WPS 直接打开中文）。
+- 核算记录出现在左下历史列表，点击记录可载入历史结果。
+- 点击历史记录右侧的删除按钮并二次确认可删除记录；若删除的是当前展示的结果，会同时清空结果与导出按钮；当前页删空且页码大于 1 时自动回到上一页。
 
 ### 5.7 工单下发与状态
 
@@ -440,7 +441,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 | --- | --- | --- |
 | 工单 PDF | 工单预览 →「导出工单 PDF」 | 后端 ReportLab 生成，含工单信息与关联 BOM |
 | 工艺 PDF | 工单预览 →「导出工艺 PDF」 | 打开打印页，浏览器打印对话框选择「另存为 PDF」 |
-| BOM CSV | BOM 页面 →「导出 CSV」 | 含核算摘要、面料 / 辅料明细、裁片明细 |
+| BOM CSV | BOM 页面 →「导出 CSV」 | 后端生成，含核算摘要、面料 / 辅料明细、裁片明细，UTF-8 带 BOM |
 
 工艺 PDF 内容：
 
@@ -477,7 +478,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 | 鞋面生成 | 默认占位，可通过 `IMAGE_PROVIDER` 切换硅基流动真实模型 | 真实模型效果依赖提示词与参考素材，尚未做鞋类 LoRA 微调 |
 | 图生图 / 局部重绘 | 裁剪选区 + 图生图 + 叠加 | 无 mask 接口，局部融合为简化实现 |
 | 工艺解析 | Canny / 轮廓 / 霍夫变换模拟 | 非训练模型，复杂图片精度有限 |
-| BOM | 面积 × 损耗 × 门幅利用率 + 经验辅料 | 无真实物料库、排料、多层/多料核算 |
+| BOM | 面积 × 损耗 × 门幅利用率 + 经验辅料；CSV 由服务端导出；历史记录支持删除 | 无真实物料库、排料、多层/多料核算 |
 | 工单 PDF | 后端 ReportLab | 工艺 PDF 依赖浏览器打印另存 |
 | 素材标签 | 颜色 / 背景 / 纹理 / 构图规则 | 非图像分类模型，标签粒度有限 |
 | 数据存储 | SQLite + `create_all` | 无迁移工具，不适合高并发多 worker |
@@ -489,7 +490,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 其他说明：
 
 - 公开注册仅开放设计师 / 工厂版师；管理员由首个注册账号自动获得，或由现有管理员创建。
-- 素材库 / BOM 的删除接口已存在，但前端暂未提供删除入口。
+- 素材库的删除接口已存在，但前端暂未提供删除入口；BOM 历史记录已提供前端删除入口。
 - 工艺 PDF 使用浏览器打印窗口导出，不是后端直接返回 PDF。
 - 文件上传限制 15MB，静态资源公开访问。
 

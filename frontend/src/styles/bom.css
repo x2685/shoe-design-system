@@ -216,20 +216,48 @@
 
 .history-item {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
+  align-items: stretch;
+  gap: 2px;
   width: 100%;
-  padding: 9px 10px;
   border: 1px solid var(--line);
   border-radius: 2px;
   background: #fafbfc;
+}
+
+.history-select {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 9px 4px 9px 10px;
+  border: 0;
+  border-radius: 1px;
+  background: transparent;
+  color: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.history-item:hover {
+.history-item:hover,
+.history-item.active {
   border-color: var(--accent);
   background: #fff0ea;
+}
+
+.history-item.active {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.history-delete {
+  flex-shrink: 0;
+  align-self: center;
+  margin-right: 4px;
+}
+
+.history-delete:hover:not(.is-disabled),
+.history-delete:focus-visible:not(.is-disabled) {
+  background: #fdecec;
 }
 
 .history-top {

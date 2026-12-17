@@ -18,7 +18,12 @@
           >
             核算 BOM
           </el-button>
-          <el-button :icon="Download" :disabled="!result" @click="exportCsv">
+          <el-button
+            :icon="Download"
+            :loading="exporting"
+            :disabled="!result || exporting"
+            @click="exportCsv"
+          >
             导出 CSV
           </el-button>
         </div>
@@ -250,23 +255,40 @@
             </header>
 
             <div v-if="history.length" class="bom-history">
-              <button
+              <div
                 v-for="record in history"
                 :key="record.bom_id"
-                type="button"
                 class="history-item"
-                @click="loadRecord(record.bom_id)"
+                :class="{ active: result?.bom_id === record.bom_id }"
               >
-                <div class="history-top">
-                  <strong class="mono">#{{ record.bom_id }}</strong>
-                  <span class="mono">{{ formatDateTime(record.created_at) }}</span>
-                </div>
-                <div class="history-meta mono">
-                  <span>{{ record.piece_count }} 裁片</span>
-                  <span>{{ formatDecimal(record.fabric_length_m, 3) }} m</span>
-                  <span>¥{{ formatDecimal(record.total_cost, 2) }}</span>
-                </div>
-              </button>
+                <button
+                  type="button"
+                  class="history-select"
+                  @click="loadRecord(record.bom_id)"
+                >
+                  <div class="history-top">
+                    <strong class="mono">#{{ record.bom_id }}</strong>
+                    <span class="mono">{{ formatDateTime(record.created_at) }}</span>
+                  </div>
+                  <div class="history-meta mono">
+                    <span>{{ record.piece_count }} 裁片</span>
+                    <span>{{ formatDecimal(record.fabric_length_m, 3) }} m</span>
+                    <span>¥{{ formatDecimal(record.total_cost, 2) }}</span>
+                  </div>
+                </button>
+                <el-button
+                  class="history-delete"
+                  type="danger"
+                  link
+                  size="small"
+                  :icon="Delete"
+                  :loading="deletingId === record.bom_id"
+                  :disabled="deletingId !== null && deletingId !== record.bom_id"
+                  :title="`删除记录 #${record.bom_id}`"
+                  :aria-label="`删除记录 #${record.bom_id}`"
+                  @click="handleDeleteRecord(record)"
+                />
+              </div>
             </div>
             <p v-else class="bom-hint">暂无核算记录。</p>
 
@@ -403,11 +425,17 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
-import { DataAnalysis, Download, Refresh } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { DataAnalysis, Delete, Download, Refresh } from '@element-plus/icons-vue'
 import AppShell from '../layouts/AppShell.vue'
 import { analyzeImage } from '../api/generate'
-import { calculateBom, fetchBomRecord, fetchBomRecords } from '../api/bom'
+import {
+  calculateBom,
+  deleteBomRecord,
+  exportBomCsv,
+  fetchBomRecord,
+  fetchBomRecords,
+} from '../api/bom'
 import { fetchProject, fetchProjects } from '../api/projects'
 import { useAuthStore } from '../stores/auth'
 import { formatDateTime, formatDecimal, padId } from '../utils/format'
@@ -425,6 +453,8 @@ const sourceAnalysis = ref(null)
 const sourceLabel = ref('')
 const analyzing = ref(false)
 const calculating = ref(false)
+const exporting = ref(false)
+const deletingId = ref(null)
 
 const result = ref(null)
 const history = ref([])
@@ -475,9 +505,11 @@ async function loadHistory() {
     })
     history.value = data.items || []
     historyTotal.value = data.total || 0
+    return true
   } catch {
     history.value = []
     historyTotal.value = 0
+    return false
   }
 }
 
@@ -640,53 +672,126 @@ async function loadRecord(bomId) {
   }
 }
 
-function csvCell(value) {
-  return `"${String(value ?? '').replace(/"/g, '""')}"`
+function getHeader(headers, name) {
+  if (!headers) return ''
+  if (typeof headers.get === 'function') return headers.get(name) || ''
+  return headers[name] || headers[name.toLowerCase()] || ''
 }
 
-function exportCsv() {
-  if (!result.value) return
-  const data = result.value
-  const rows = [
-    ['鞋绘智搭 BOM 物料清单'],
-    ['BOM 编号', data.bom_id, '核算时间', formatDateTime(data.created_at)],
-    ['裁片数量', data.piece_count, '损耗系数', `${formatDecimal(data.loss_rate * 100, 1)}%`],
-    ['净面积(m²)', formatDecimal(data.net_area_m2, 4), '含损耗面积(m²)', formatDecimal(data.gross_area_m2, 4)],
-    ['面料用量(m)', formatDecimal(data.fabric_length_m, 3), '预估金额', formatDecimal(data.total_cost, 2)],
-    [],
-    ['类别', '名称', '规格', '用量', '单位', '单价', '金额', '备注'],
-    ...(data.items || []).map((item) => [
-      item.category,
-      item.name,
-      item.spec,
-      item.quantity,
-      item.unit,
-      item.unit_price,
-      item.amount,
-      item.remark,
-    ]),
-    [],
-    ['裁片', '物料', '面积(mm²)', '面积(m²)', '周长(mm)'],
-    ...(data.pieces || []).map((piece) => [
-      piece.name,
-      piece.material,
-      piece.area_mm2,
-      piece.area_m2,
-      piece.perimeter_mm,
-    ]),
-  ]
+function filenameFromContentDisposition(disposition) {
+  if (!disposition) return ''
+  // 优先解析 RFC 5987 的 filename*，其次解析普通 filename
+  const utf8Match = /filename\*\s*=\s*([^;]+)/i.exec(disposition)
+  if (utf8Match) {
+    const raw = utf8Match[1].trim().replace(/^"|"$/g, '').replace(/^UTF-8''/i, '')
+    try {
+      return decodeURIComponent(raw)
+    } catch {
+      // 解码失败时继续尝试普通 filename
+    }
+  }
+  const quotedMatch = /filename\s*=\s*"((?:[^"\\]|\\.)*)"/i.exec(disposition)
+  if (quotedMatch) return quotedMatch[1].replace(/\\(.)/g, '$1')
+  const plainMatch = /filename\s*=\s*([^;]+)/i.exec(disposition)
+  return plainMatch ? plainMatch[1].trim() : ''
+}
 
-  const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n')
-  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })
+function fallbackCsvFilename(bomId) {
+  const now = new Date()
+  const pad = (num) => String(num).padStart(2, '0')
+  const date = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`
+  return `BOM_${bomId}_${date}.csv`
+}
+
+function saveBlob(blob, filename) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `BOM_${data.bom_id}_${new Date().toISOString().slice(0, 10)}.csv`
+  link.download = filename
   document.body.appendChild(link)
   link.click()
   link.remove()
   URL.revokeObjectURL(url)
-  ElMessage.success('物料清单已导出')
+}
+
+async function readErrorDetail(error) {
+  const data = error?.response?.data
+  if (typeof Blob !== 'undefined' && data instanceof Blob) {
+    try {
+      const parsed = JSON.parse(await data.text())
+      return typeof parsed?.detail === 'string' ? parsed.detail : ''
+    } catch {
+      return ''
+    }
+  }
+  return typeof data?.detail === 'string' ? data.detail : ''
+}
+
+async function resolveErrorMessage(error, fallback) {
+  const status = error?.response?.status
+  if (status === 401) return '登录状态已失效，请重新登录'
+  const detail = await readErrorDetail(error)
+  if (detail) return detail
+  if (status === 403) return '当前角色无权执行该操作'
+  return fallback
+}
+
+async function exportCsv() {
+  if (!result.value || exporting.value) return
+  const bomId = result.value.bom_id
+  exporting.value = true
+  try {
+    const { blob, headers } = await exportBomCsv(bomId)
+    const headerFilename = filenameFromContentDisposition(
+      getHeader(headers, 'content-disposition'),
+    )
+    const filename =
+      headerFilename.split(/[\\/]/).pop().trim() || fallbackCsvFilename(bomId)
+    saveBlob(blob, filename)
+    ElMessage.success('物料清单已导出')
+  } catch (error) {
+    ElMessage.error(await resolveErrorMessage(error, '导出 CSV 失败，请稍后重试'))
+  } finally {
+    exporting.value = false
+  }
+}
+
+async function handleDeleteRecord(record) {
+  const bomId = record.bom_id
+  if (deletingId.value !== null) return
+  try {
+    await ElMessageBox.confirm(
+      `确认删除 BOM 核算记录 #${bomId}？删除后不可恢复。`,
+      '删除核算记录',
+      {
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+        confirmButtonClass: 'el-button--danger',
+      },
+    )
+  } catch {
+    return
+  }
+
+  deletingId.value = bomId
+  try {
+    await deleteBomRecord(bomId)
+    if (result.value?.bom_id === bomId) {
+      result.value = null
+    }
+    ElMessage.success(`BOM 记录 #${bomId} 已删除`)
+    // 刷新当前页；若当前页已删空且不是第一页，自动回到上一页
+    const refreshed = await loadHistory()
+    if (refreshed && !history.value.length && historyPage.value > 1) {
+      historyPage.value -= 1
+      await loadHistory()
+    }
+  } catch (error) {
+    ElMessage.error(await resolveErrorMessage(error, '删除 BOM 记录失败，请稍后重试'))
+  } finally {
+    deletingId.value = null
+  }
 }
 
 onMounted(async () => {
