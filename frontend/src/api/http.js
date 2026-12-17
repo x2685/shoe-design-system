@@ -31,6 +31,8 @@ http.interceptors.response.use(
     const detail = error.response?.data?.detail
     const url = error.config?.url || ''
     const isLoginRequest = url.includes('/auth/login')
+    // 个别接口（如 BOM 导出 / 删除）需要在调用处展示自定义错误，可跳过全局提示避免重复
+    const skipErrorMessage = error.config?.skipErrorMessage === true
 
     // 登录失败由登录页自行提示，避免与全局提示重复
     if (isLoginRequest) {
@@ -41,7 +43,11 @@ http.interceptors.response.use(
       const auth = useAuthStore()
       auth.logout()
       if (unauthorizedHandler) unauthorizedHandler()
-      ElMessage.warning('登录状态已失效，请重新登录')
+      if (!skipErrorMessage) {
+        ElMessage.warning('登录状态已失效，请重新登录')
+      }
+    } else if (skipErrorMessage) {
+      // 由发起请求的页面自行提示错误
     } else if (status === 403) {
       ElMessage.error(typeof detail === 'string' ? detail : '当前角色无权执行该操作')
     } else if (typeof detail === 'string') {
