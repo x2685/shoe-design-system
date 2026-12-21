@@ -292,7 +292,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { CollectionTag, DataAnalysis, MagicStick, Picture } from '@element-plus/icons-vue'
 import AppShell from '../layouts/AppShell.vue'
 import CanvasStage from '../components/workbench/CanvasStage.vue'

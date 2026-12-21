@@ -425,7 +425,6 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { DataAnalysis, Delete, Download, Refresh } from '@element-plus/icons-vue'
 import AppShell from '../layouts/AppShell.vue'
 import { analyzeImage } from '../api/generate'

@@ -151,7 +151,6 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import AppShell from '../layouts/AppShell.vue'
 import { createProject, fetchProjects } from '../api/projects'

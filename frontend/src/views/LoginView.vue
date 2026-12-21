@@ -99,7 +99,6 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { Lock, Right, User } from '@element-plus/icons-vue'
 import { login } from '../api/auth'
 import { useAuthStore } from '../stores/auth'
