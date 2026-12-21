@@ -5,7 +5,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import API_PREFIX, STATIC_DIR, STATIC_URL
 from .database import Base, engine
-from .routers import analyze, auth, bom, generate, materials, projects, work_orders
+from .routers import analyze, auth, bom, generate, materials, projects, users, work_orders
 from .security import require_roles
 
 # 首次启动自动建表（轻量项目直接使用 create_all）
@@ -34,6 +34,11 @@ app.mount(STATIC_URL, StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 # 认证接口公开；其余业务接口按角色白名单限制访问
 app.include_router(auth.router, prefix=API_PREFIX)
+app.include_router(
+    users.router,
+    prefix=API_PREFIX,
+    dependencies=[Depends(require_roles("admin"))],
+)
 app.include_router(
     generate.router,
     prefix=API_PREFIX,
