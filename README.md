@@ -315,6 +315,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 | 模块 | designer | pattern_maker | admin |
 | --- | --- | --- | --- |
 | 登录 / 权限 | ✓ | ✓ | ✓ |
+| 用户管理 | — | — | ✓ |
 | 项目管理 | ✓ | — | ✓ |
 | 鞋面生成 | ✓ | — | ✓ |
 | 工艺解析 | ✓ | ✓ | ✓ |
@@ -325,6 +326,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 主要接口（均以 `/api/v1` 为前缀）：
 
 - 认证：`POST /auth/register`、`POST /auth/login`、`GET /auth/me`、`GET /auth/permissions`
+- 用户管理（仅管理员）：`GET /users`、`GET /users/{id}`、`PATCH /users/{id}`
 - 生成：`POST /generate/text`、`POST /generate/image`
 - 解析：`POST /analyze`、`POST /analyze/from-url`
 - 项目：`GET/POST /projects`、`GET/PUT/DELETE /projects/{id}`
