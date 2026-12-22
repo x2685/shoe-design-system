@@ -1,6 +1,6 @@
 # 鞋绘智搭 · 前端
 
-Vue 3 + Element Plus 前端，对接鞋绘智搭 FastAPI 后端。
+Vue 3 + Element Plus + Three.js 前端，对接鞋绘智搭 FastAPI 后端。
 
 > 完整项目目录、依赖清单、部署手册、测试流程与迭代方向见根目录
 > [`README.md`](../README.md)。本文仅保留前端快速启动说明。
@@ -13,7 +13,7 @@ Vue 3 + Element Plus 前端，对接鞋绘智搭 FastAPI 后端。
 - `/projects` 项目列表页（检索、分页、新建项目）
 - `/projects/:id` 设计师工作台
   - 左侧：模板库、文生鞋面、参考图生成、项目版本
-  - 中间：2D 画布（框选、局部重绘、拖拽标记）
+  - 中间：2D 画布（框选、局部重绘、拖拽标记）与 360° 3D 预览（经典板鞋 / 轻量训练鞋 / 工装短靴）
   - 右侧：工艺解析（裁片 / 车线 / 冲孔 / 风险提示）
 - `/materials` 素材库（上传、自动标签、检索、作为参考图进入工作台）
 - `/bom` BOM 物料核算（裁片来源、面料 / 辅料、损耗、CSV 导出）
@@ -87,6 +87,7 @@ npm run preview
 - 路由懒加载：全部页面（含 `LoginView`）均通过动态 `import()` 加载。
 - 分包策略：`vite.config.js` 的 `manualChunks` 将 `vue-vendor`、`element-plus`、`vendor` 拆分为独立缓存块。
 - 构建效果：主入口 `index-*.js` 由 1,045.43 kB（gzip 347.13 kB）降至 6.62 kB（gzip 2.86 kB）；入口静态依赖 JS + CSS 的 gzip 总量由约 395.5 kB 降至约 230.0 kB（约 -42%）。以上为 Vite 6 生产构建实测值，具体哈希随构建变化。
+- 3D 预览：`ModelViewer` 通过 `defineAsyncComponent` 懒加载，`three` 单独分包（约 661 kB / gzip 166 kB），仅首次点击「3D 预览」时请求；模型文件位于 `public/models/`，来源与许可见 `public/models/LICENSES.md`。
 
 ## 说明
 
@@ -94,7 +95,8 @@ npm run preview
 - 令牌失效（401）自动清理登录态并跳转登录页。
 - 工作台自动恢复项目 `meta.last_workbench` 与最近一次工艺解析结果。
 - 工作台编辑中的改动会按项目防抖写入 `localStorage` 草稿，刷新或重进项目时可选择恢复或丢弃；保存版本后会清理草稿，有未保存改动离开页面时会二次确认。
+- 工作台 3D 预览内置 3 个 GLB 鞋款，支持 360° 旋转、滚轮缩放、自动旋转、视角重置与经典板鞋三配色切换；模型来源与许可见 `public/models/LICENSES.md`。
 - 首页轮播图为本地示例素材（`public/images/hero-01~03.jpg`），可替换为品牌图片。
 - 工艺 PDF 通过浏览器打印窗口“另存为 PDF”；工单 PDF 由后端直接生成。
-- 素材库 / BOM 的删除接口后端已具备，当前前端未提供删除入口。
+- 素材库的删除接口后端已具备但前端暂无入口；BOM 历史记录已支持前端删除。
 - 完整部署、测试步骤与已知局限见根目录 README。
