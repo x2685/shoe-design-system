@@ -411,11 +411,65 @@
   gap: 6px;
 }
 
+.wb-view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.wb-view-tab:hover {
+  color: var(--ink);
+  background: #f4f6f8;
+}
+
+.wb-view-tab.active {
+  border-color: var(--accent);
+  background: #fff0ea;
+  color: var(--accent-dark);
+}
+
+.wb-view-tag {
+  color: inherit;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  opacity: 0.8;
+}
+
 .wb-2d {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
+}
+
+.wb-3d {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px;
+}
+
+.wb-3d-loading {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #2c3d4f;
+  border-radius: 2px;
+  background: #0d1722;
+  color: #ff8a5f;
+  font-size: 10px;
+  letter-spacing: 0.14em;
 }
 
 /* ---------- 画布组件 ---------- */
