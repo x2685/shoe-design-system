@@ -174,8 +174,27 @@
       <!-- 中间：2D 画布 -->
       <section class="wb-center">
         <div class="wb-toolbar">
-          <div class="wb-title-tabs">
-            <span class="field-label mono">2D 画布</span>
+          <div class="wb-title-tabs" role="tablist" aria-label="工作台视图切换">
+            <button
+              type="button"
+              class="wb-view-tab"
+              :class="{ active: viewMode === '2d' }"
+              role="tab"
+              :aria-selected="viewMode === '2d'"
+              @click="setViewMode('2d')"
+            >
+              2D 画布
+            </button>
+            <button
+              type="button"
+              class="wb-view-tab"
+              :class="{ active: viewMode === '3d' }"
+              role="tab"
+              :aria-selected="viewMode === '3d'"
+              @click="setViewMode('3d')"
+            >
+              3D 预览 <span class="wb-view-tag mono">360°</span>
+            </button>
           </div>
           <div class="wb-actions">
             <el-button
@@ -198,7 +217,7 @@
           </div>
         </div>
 
-        <div class="wb-2d">
+        <div v-if="viewMode === '2d'" class="wb-2d">
         <div class="wb-tools">
           <div class="tool-group">
             <span class="field-label mono">TOOL</span>
@@ -281,6 +300,15 @@
           <span class="status-hint">框选后可局部重绘 · 双击标记删除</span>
         </div>
         </div>
+
+        <div v-if="modelViewerMounted" v-show="viewMode === '3d'" class="wb-3d">
+          <Suspense>
+            <ModelViewer :active="viewMode === '3d'" />
+            <template #fallback>
+              <div class="wb-3d-loading mono">LOADING 3D ENGINE…</div>
+            </template>
+          </Suspense>
+        </div>
       </section>
 
       <!-- 右侧：工艺解析 -->
@@ -290,7 +318,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { CollectionTag, DataAnalysis, MagicStick, Picture } from '@element-plus/icons-vue'
 import AppShell from '../layouts/AppShell.vue'
@@ -303,6 +331,10 @@ import { workbenchTemplates } from '../data/workbenchTemplates'
 import { canvasToFile } from '../utils/canvas'
 import { formatDateTime, padId } from '../utils/format'
 import '../styles/workbench.css'
+
+const ModelViewer = defineAsyncComponent(
+  () => import('../components/workbench/ModelViewer.vue'),
+)
 
 const props = defineProps({
   id: { type: [String, Number], required: true },
@@ -345,6 +377,13 @@ const analyzing = ref(false)
 const savingVersion = ref(false)
 const analysis = ref(null)
 const canvasRef = ref(null)
+const viewMode = ref('2d')
+const modelViewerMounted = ref(false)
+
+function setViewMode(mode) {
+  viewMode.value = mode
+  if (mode === '3d') modelViewerMounted.value = true
+}
 
 const busy = computed(
   () =>

@@ -1,10 +1,10 @@
 # 鞋绘智搭 · 全栈项目手册
 
-鞋面设计、工艺解析、2D 画布、BOM 核算与车间工单的一体化示例项目。
+鞋面设计、工艺解析、2D 画布、360° 3D 鞋款预览、BOM 核算与车间工单的一体化示例项目。
 
 - 后端：FastAPI + SQLAlchemy + SQLite + Pillow / OpenCV / Shapely / ReportLab
 - 生成能力：默认本地占位，可通过 `.env` 切换硅基流动真实图像模型；DeepSeek 负责结构化提示词
-- 前端：Vue 3 + Element Plus + Vite
+- 前端：Vue 3 + Element Plus + Vite + Three.js（工作台 360° 3D 鞋款预览）
 - 版本：后端 `0.5.0`，前端 `0.1.0`
 
 > 图像生成、工艺识别、素材标签与 BOM 辅料估算目前均为**占位 / 模拟实现**，
@@ -50,13 +50,14 @@
 │   ├── index.html
 │   ├── package.json
 │   ├── package-lock.json
-│   ├── vite.config.js                # /api、/static 代理；Element Plus 按需引入与 vendor 分包
+│   ├── vite.config.js                # /api、/static 代理；Element Plus 按需引入与 vendor / three 分包
 │   ├── .env.example                  # VITE_API_BASE
 │   ├── .gitignore
 │   ├── README.md                     # 前端快速启动说明
 │   ├── public/
 │   │   ├── favicon.svg
-│   │   └── images/                   # 首页轮播图 hero-01/02/03.jpg
+│   │   ├── images/                   # 首页轮播图 hero-01/02/03.jpg
+│   │   └── models/                   # 3D 鞋款 GLB（板鞋 / 训练鞋 / 短靴）与 LICENSES.md
 │   └── src/
 │       ├── main.js                   # Pinia / Router 初始化（Element Plus 组件按需自动导入）
 │       ├── App.vue                   # 根组件：el-config-provider 中文语言包
@@ -71,9 +72,11 @@
 │       ├── components/
 │       │   └── workbench/
 │       │       ├── CanvasStage.vue   # 2D 画布、框选、标记拖拽、重绘图层
+│       │       ├── ModelViewer.vue   # 360° 3D 鞋款预览（Three.js / GLTFLoader / OrbitControls）
 │       │       └── AnalysisPanel.vue # 工艺解析结果与风险提示
 │       ├── data/
 │       │   ├── workbenchTemplates.js # 文生图模板
+│       │   ├── shoeModels.js         # 3D 鞋款与配色配置
 │       │   └── workOrderMeta.js      # 工单状态 / 优先级元数据
 │       ├── layouts/
 │       │   └── AppShell.vue          # 顶栏与页面外壳
@@ -85,6 +88,7 @@
 │       │   ├── main.css
 │       │   ├── home.css              # Liquid Glass 首页大屏
 │       │   ├── workbench.css
+│       │   ├── modelViewer.css       # 3D 预览样式
 │       │   ├── materials.css
 │       │   ├── bom.css
 │       │   └── workOrders.css
@@ -96,7 +100,7 @@
 │           ├── LoginView.vue
 │           ├── RegisterView.vue
 │           ├── ProjectsView.vue
-│           ├── DesignerWorkbenchView.vue
+│           ├── DesignerWorkbenchView.vue  # 设计师工作台（2D 画布 + 360° 3D 预览）
 │           ├── MaterialsLibraryView.vue
 │           ├── BomCalculatorView.vue
 │           └── WorkOrdersView.vue
@@ -151,6 +155,7 @@ reportlab>=4.0
     "axios": "^1.7.9",
     "element-plus": "~2.9.3",
     "pinia": "^2.3.0",
+    "three": "^0.188.0",
     "vue": "^3.5.13",
     "vue-router": "^4.5.0"
   },
@@ -388,11 +393,18 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 预期：解析成功后，项目 `craft_result` 自动保存，重新进入工作台仍可看到最近一次结果。
 
-### 5.5 2D 画布操作（可选）
+### 5.5 2D 画布与 3D 预览（可选）
 
 - 框选区域 → 输入局部重绘指令 →「局部重绘」；选区内会叠加新的重绘图层。
 - 「添加标记」工具：在画布点击添加冲孔 / 车线 / 裁片 / 风险标记；拖动调整位置，双击删除。
 - 「保存版本」：保存当前基础图、重绘图层、标记、提示词与解析摘要；可在左侧版本列表载入。
+
+**3D 预览**
+
+- 点击工作台中间工具栏的「3D 预览」标签，首次进入时加载经典板鞋模型；可切换「经典板鞋」「轻量训练鞋」「工装短靴」三款模型。
+- 拖动鼠标（或触摸）可 360° 旋转模型，滚轮缩放；「重置视角」恢复初始构图，「自动旋转」可开关。
+- 经典板鞋支持在配色区切换 `Midnight` / `Beach` / `Street` 三种材质变体；3D 预览与 2D 画布的编辑、保存版本互不影响。
+- 模型素材的来源与许可见 [`frontend/public/models/LICENSES.md`](frontend/public/models/LICENSES.md)。
 
 ### 5.6 BOM 物料核算
 
@@ -488,6 +500,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 - 生成鞋面后 `static/generated/` 出现新图片。
 - 工艺解析后 `static/analyzed/` 出现标注图，右侧统计与风险正常。
 - 2D 画布可框选、标记、局部重绘，版本可保存与载入。
+- 工作台可切换到 3D 预览，拖动旋转 / 缩放模型并切换鞋款与配色。
 - BOM 结果包含面料 / 辅料行，CSV 可下载并打开。
 - 工单创建后可编辑、状态可流转，工单 PDF 可下载。
 - 工艺 PDF 打印页包含工艺与物料两个区块。
@@ -511,6 +524,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 | 权限 | 三角色模块级权限 | 无按用户 / 部门的数据隔离、无细粒度权限 |
 | 认证 | localStorage JWT，默认开发密钥 | 无刷新令牌 / 吊销 / 找回密码，需 HTTPS 与密钥管理 |
 | 前端工程 | Element Plus 按需引入、路由懒加载、vendor 分包 | 已移除全局全量注册与全量样式，入口与样式体积显著下降；尚未接入前端单元测试 / E2E 自动化 |
+| 3D 预览 | Three.js + GLTFLoader + OrbitControls；内置 3 款 GLB 鞋款，经典板鞋含 3 个材质变体 | 模型为独立展示素材，尚未与 2D 生成结果、裁片或用户上传的 GLB 联动 |
 | 工程化 | 无自动化测试 / CI / 监控 | 目前为本地联调与手工验证 |
 
 前端构建优化效果（已完成）：
@@ -521,9 +535,11 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 | 入口静态依赖 JS 合计（index + vue-vendor + element-plus + vendor） | 1,045.43 kB（gzip 347.13 kB） | 612.29 kB（gzip 207.57 kB） | gzip -40.2% |
 | 入口静态依赖 CSS 合计 | 346.87 kB（gzip 48.40 kB） | 149.54 kB（gzip 22.45 kB） | gzip -53.6% |
 | 入口静态依赖 JS + CSS（gzip） | 395.53 kB | 230.01 kB | -41.9% |
-| 最大构建产物（raw） | 1,045.43 kB（触发 500 kB 警告） | 327.85 kB（element-plus chunk，无警告） | — |
+| 最大构建产物（Element Plus 优化后、引入 3D 前） | 1,045.43 kB（触发 500 kB 警告） | 327.85 kB（element-plus chunk，无警告） | — |
 
-> 优化手段：`unplugin-auto-import` + `unplugin-vue-components`（`ElementPlusResolver`）按需引入组件与 API 并注入样式；`App.vue` 通过 `<el-config-provider :locale="zhCn">` 保留中文语言包；`LoginView` 改为动态 `import()`；`manualChunks` 拆分 `vue-vendor` / `element-plus` / `vendor`。首页额外按需加载 `HomeView` 分包约 6.29 kB（gzip）。
+> 优化手段：`unplugin-auto-import` + `unplugin-vue-components`（`ElementPlusResolver`）按需引入组件与 API 并注入样式；`App.vue` 通过 `<el-config-provider :locale="zhCn">` 保留中文语言包；`LoginView` 改为动态 `import()`；`manualChunks` 拆分 `vue-vendor` / `element-plus` / `vendor` / `three`。首页额外按需加载 `HomeView` 分包约 6.29 kB（gzip）。
+
+引入 3D 预览后新增 `ModelViewer` 独立分包（约 9.9 kB）与 `three` 懒加载 chunk（约 661 kB / gzip 166 kB）；`ModelViewer` 仅在首次点击「3D 预览」时通过 `defineAsyncComponent` 请求，主入口 JS 仍约 6.6 kB。该 chunk 属于已知的按需加载 3D 引擎，`vite.config.js` 将其体积提示阈值单独放宽至 700 kB。
 
 其他说明：
 
@@ -562,6 +578,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 6. **前端体验**
    - 已完成 Element Plus 按需引入、路由级代码分割与 vendor 分包；后续继续补充构建体积预算与 CI 体积检查。
    - 工作台自动保存草稿、离线恢复、快捷键、移动端适配。
+   - 将 3D 鞋款与 2D 鞋面 / 裁片数据联动，支持上传自定义 GLB、材质与配色编辑。
    - 国际化、可访问性、错误边界与端到端自动化测试。
 
 ---
@@ -632,6 +649,16 @@ python scripts/check_image_provider.py --mock   # 不联网，只验证链路
 
 **实现细节**：火山方舟用 `response_format=b64_json` 直接取图；硅基流动的 URL 只有 1 小时有效期，后端会立即转存到 `static/generated/`。`lineart` 模式默认做纯黑白净化（`IMAGE_CLEAN_LINE_ART=1`），避免灰底和抗锯齿灰边影响后续工艺解析。
 
+### 7.2 3D 模型素材
+
+工作台 3D 预览使用的模型位于 `frontend/public/models/`：
+
+- `shoe-variants.glb`：Materials Variants Shoe（Shopify，CC BY 4.0），含 `midnight` / `beach` / `street` 三个材质变体；
+- `trainer.glb`：Trainer（jeremy / Poly Pizza，CC BY 3.0）；
+- `boots.glb`：Boots（Isa Lousberg / Poly Pizza，CC0）。
+
+完整来源与许可说明见 [`frontend/public/models/LICENSES.md`](frontend/public/models/LICENSES.md)。模型由 `GLTFLoader` 加载，`OrbitControls` 提供 360° 旋转 / 缩放；新增模型时在 `frontend/src/data/shoeModels.js` 中注册即可。
+
 ---
 
 ## 鞋面草图提示词库
@@ -657,6 +684,7 @@ python scripts/check_image_provider.py --mock   # 不联网，只验证链路
 - Liquid Glass 首页大屏（轮播、浮动玻璃导航、底部分段胶囊、实色设计空间卡片）
 - 登录、注册与三角色权限
 - 项目列表与设计师工作台（2D 画布）
+- 设计师工作台 360° 3D 鞋款预览（经典板鞋 / 轻量训练鞋 / 工装短靴，支持自动旋转、重置视角与配色切换）
 - 文生 / 图生鞋面、局部重绘、标记与版本
 - 工艺解析与风险提示
 - 素材库上传、检索、标签、参考图引用

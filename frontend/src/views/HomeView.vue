@@ -233,8 +233,8 @@ const rooms = [
     code: 'ROOM 01',
     role: 'DESIGNER / ADMIN',
     title: '设计工作台',
-    description: '文字或参考图生成鞋面，框选局部重绘，标记工艺细节，保存项目版本。',
-    meta: '2D · VERSION',
+    description: '文字或参考图生成鞋面，框选局部重绘，标记工艺细节；内置经典板鞋、训练鞋与短靴的 360° 3D 预览，保存项目版本。',
+    meta: '2D · 3D · VERSION',
     path: '/projects',
   },
   {
