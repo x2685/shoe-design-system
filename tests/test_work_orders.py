@@ -1,0 +1,434 @@
+"""车间工单状态流转审计：事件写入、时间线接口、权限与边界行为测试。"""
+from datetime import datetime
+
+from app.database import SessionLocal
+from app.models import User, WorkOrder, WorkOrderEvent
+
+WORK_ORDERS = "/api/v1/work-orders"
+
+
+def _tokens(register, auth_headers):
+    register("admin", "admin")
+    register("designer", "designer")
+    register("maker", "pattern_maker")
+    return {
+        "admin": auth_headers("admin"),
+        "designer": auth_headers("designer"),
+        "maker": auth_headers("maker"),
+    }
+
+
+def _create_order(client, headers, **overrides):
+    payload = {
+        "title": "春季网布跑鞋",
+        "quantity": 100,
+        "workshop": "成型一车间",
+        "priority": "normal",
+        "assignee": "张师傅",
+        "remark": "侧面冲孔，鞋头加固",
+        "due_date": "2026-12-31",
+    }
+    payload.update(overrides)
+    response = client.post(WORK_ORDERS, headers=headers, json=payload)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _events(client, order_id, headers):
+    response = client.get(f"{WORK_ORDERS}/{order_id}/events", headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_create_work_order_records_created_event(client, register, auth_headers):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    maker_id = client.get("/api/v1/auth/me", headers=maker).json()["id"]
+
+    order = _create_order(client, maker, status="in_progress")
+    data = _events(client, order["id"], maker)
+
+    assert data["total"] == 1
+    event = data["items"][0]
+    assert event["work_order_id"] == order["id"]
+    assert event["action"] == "created"
+    assert event["from_status"] is None
+    assert event["to_status"] == "in_progress"
+    assert event["operator_id"] == maker_id
+    assert event["operator_name"] == "maker"
+    assert event["detail"] == "创建工单"
+    assert datetime.fromisoformat(event["created_at"])
+
+
+def test_edit_work_order_records_updated_event_with_changed_fields(
+    client, register, auth_headers
+):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    order = _create_order(client, maker)
+
+    response = client.put(
+        f"{WORK_ORDERS}/{order['id']}",
+        headers=maker,
+        json={
+            "title": "秋季飞织跑鞋",
+            "quantity": 100,  # 未变化，不应计入本次修改字段
+            "workshop": "成型二车间",
+            "priority": "normal",  # 未变化
+            "assignee": "李师傅",
+            "remark": "侧面冲孔，鞋头加固",  # 未变化
+            "due_date": "2027-01-15",
+        },
+    )
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated["title"] == "秋季飞织跑鞋"
+    assert updated["workshop"] == "成型二车间"
+    assert updated["assignee"] == "李师傅"
+    assert updated["due_date"] == "2027-01-15"
+    assert updated["status"] == order["status"]
+
+    data = _events(client, order["id"], maker)
+    assert data["total"] == 2
+    event = data["items"][0]
+    assert event["action"] == "updated"
+    assert event["from_status"] is None
+    assert event["to_status"] is None
+    assert event["operator_name"] == "maker"
+    assert event["detail"].startswith("修改字段：")
+    for field in ("title", "workshop", "assignee", "due_date"):
+        assert field in event["detail"]
+    for field in ("quantity", "priority", "remark", "project_id", "bom_id"):
+        assert field not in event["detail"]
+    assert data["items"][1]["action"] == "created"
+
+
+def test_update_can_clear_nullable_fields_and_records_them(client, register, auth_headers):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    order = _create_order(client, maker, due_date="2026-12-31")
+
+    response = client.put(
+        f"{WORK_ORDERS}/{order['id']}",
+        headers=maker,
+        json={"due_date": None},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["due_date"] is None
+
+    event = _events(client, order["id"], maker)["items"][0]
+    assert event["action"] == "updated"
+    assert "due_date" in event["detail"]
+
+
+def test_status_change_records_status_changed_event(client, register, auth_headers):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    admin = tokens["admin"]
+    maker_id = client.get("/api/v1/auth/me", headers=maker).json()["id"]
+    admin_id = client.get("/api/v1/auth/me", headers=admin).json()["id"]
+    order = _create_order(client, maker)
+
+    first = client.patch(
+        f"{WORK_ORDERS}/{order['id']}/status",
+        headers=maker,
+        json={"status": "in_progress"},
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["status"] == "in_progress"
+
+    second = client.patch(
+        f"{WORK_ORDERS}/{order['id']}/status",
+        headers=admin,
+        json={"status": "completed"},
+    )
+    assert second.status_code == 200, second.text
+    assert second.json()["status"] == "completed"
+
+    items = _events(client, order["id"], maker)["items"]
+    assert [item["action"] for item in items] == [
+        "status_changed",
+        "status_changed",
+        "created",
+    ]
+
+    latest, previous, created = items
+    assert latest["from_status"] == "in_progress"
+    assert latest["to_status"] == "completed"
+    assert latest["operator_id"] == admin_id
+    assert latest["operator_name"] == "admin"
+    assert latest["detail"] == "状态由「生产中」变更为「已完成」"
+
+    assert previous["from_status"] == "pending"
+    assert previous["to_status"] == "in_progress"
+    assert previous["operator_id"] == maker_id
+    assert previous["operator_name"] == "maker"
+    assert previous["detail"] == "状态由「待生产」变更为「生产中」"
+
+    assert created["to_status"] == "pending"
+
+
+def test_events_are_returned_newest_first_with_actors(client, register, auth_headers):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    admin = tokens["admin"]
+    order = _create_order(client, maker, status="pending")
+
+    assert client.put(
+        f"{WORK_ORDERS}/{order['id']}",
+        headers=admin,
+        json={"remark": "改为加急生产"},
+    ).status_code == 200
+    assert client.patch(
+        f"{WORK_ORDERS}/{order['id']}/status",
+        headers=maker,
+        json={"status": "in_progress"},
+    ).status_code == 200
+    assert client.patch(
+        f"{WORK_ORDERS}/{order['id']}/status",
+        headers=admin,
+        json={"status": "cancelled"},
+    ).status_code == 200
+
+    data = _events(client, order["id"], admin)
+    assert data["total"] == 4
+    items = data["items"]
+    assert [item["action"] for item in items] == [
+        "status_changed",
+        "status_changed",
+        "updated",
+        "created",
+    ]
+    assert [item["operator_name"] for item in items] == [
+        "admin",
+        "maker",
+        "admin",
+        "maker",
+    ]
+    assert [(item["from_status"], item["to_status"]) for item in items] == [
+        ("in_progress", "cancelled"),
+        ("pending", "in_progress"),
+        (None, None),
+        (None, "pending"),
+    ]
+    times = [datetime.fromisoformat(item["created_at"]) for item in items]
+    assert times == sorted(times, reverse=True)
+    ids = [item["id"] for item in items]
+    assert ids == sorted(ids, reverse=True)
+    assert items[2]["detail"] == "修改字段：remark（生产说明）"
+
+
+def test_events_return_404_for_missing_work_order(client, register, auth_headers):
+    tokens = _tokens(register, auth_headers)
+
+    for role in ("maker", "admin"):
+        response = client.get(
+            f"{WORK_ORDERS}/999999/events", headers=tokens[role]
+        )
+        assert response.status_code == 404
+        assert response.json()["detail"] == "工单不存在"
+
+
+def test_events_endpoint_permissions(client, register, auth_headers):
+    tokens = _tokens(register, auth_headers)
+    order = _create_order(client, tokens["maker"])
+    url = f"{WORK_ORDERS}/{order['id']}/events"
+
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers={"Authorization": "Bearer invalid-token"}).status_code == 401
+    assert client.get(url, headers=tokens["designer"]).status_code == 403
+
+    maker_response = client.get(url, headers=tokens["maker"])
+    assert maker_response.status_code == 200
+    assert maker_response.json()["total"] == 1
+
+    admin_response = client.get(url, headers=tokens["admin"])
+    assert admin_response.status_code == 200
+    assert admin_response.json()["items"][0]["action"] == "created"
+
+
+def test_status_update_without_change_skips_event(client, register, auth_headers):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    order = _create_order(client, maker, status="pending")
+
+    response = client.patch(
+        f"{WORK_ORDERS}/{order['id']}/status",
+        headers=maker,
+        json={"status": "pending"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "pending"
+    assert _events(client, order["id"], maker)["total"] == 1
+
+    # 之后真实的状态变更仍会正常追加事件
+    response = client.patch(
+        f"{WORK_ORDERS}/{order['id']}/status",
+        headers=maker,
+        json={"status": "in_progress"},
+    )
+    assert response.status_code == 200, response.text
+    items = _events(client, order["id"], maker)["items"]
+    assert [item["action"] for item in items] == ["status_changed", "created"]
+
+
+def test_update_without_actual_field_changes_skips_event(client, register, auth_headers):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    order = _create_order(client, maker)
+
+    # 空请求体与“原样回传全部字段”都不存在实际字段变化
+    for payload in (
+        {},
+        {
+            "title": order["title"],
+            "quantity": order["quantity"],
+            "workshop": order["workshop"],
+            "priority": order["priority"],
+            "assignee": order["assignee"],
+            "remark": order["remark"],
+            "due_date": order["due_date"],
+            "project_id": None,
+            "bom_id": None,
+        },
+    ):
+        response = client.put(
+            f"{WORK_ORDERS}/{order['id']}", headers=maker, json=payload
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["title"] == order["title"]
+
+    data = _events(client, order["id"], maker)
+    assert data["total"] == 1
+    assert data["items"][0]["action"] == "created"
+
+
+def test_operator_name_snapshot_uses_display_name_then_username(
+    client, register, auth_headers
+):
+    register("admin", "admin")
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "username": "wang",
+            "password": "pass1234",
+            "role": "pattern_maker",
+            "display_name": "王版师",
+        },
+    )
+    assert response.status_code == 201, response.text
+    wang = response.json()
+    headers = auth_headers("wang")
+    order = _create_order(client, headers, title="审计快照测试")
+
+    first = _events(client, order["id"], headers)["items"][0]
+    assert first["operator_id"] == wang["id"]
+    assert first["operator_name"] == "王版师"
+
+    # 模拟历史账号 display_name 为空：记录时回退到 username
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.id == wang["id"]).one()
+        user.display_name = ""
+        db.commit()
+    finally:
+        db.close()
+
+    updated = client.put(
+        f"{WORK_ORDERS}/{order['id']}", headers=headers, json={"quantity": 260}
+    )
+    assert updated.status_code == 200, updated.text
+    latest = _events(client, order["id"], headers)["items"][0]
+    assert latest["action"] == "updated"
+    assert latest["operator_name"] == "wang"
+
+    # 之后改名不影响历史事件的姓名快照
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.id == wang["id"]).one()
+        user.display_name = "王师傅改名"
+        db.commit()
+    finally:
+        db.close()
+    items = _events(client, order["id"], headers)["items"]
+    assert [item["operator_name"] for item in items] == ["wang", "王版师"]
+
+
+def test_work_order_events_relationship_ordered_and_cascades_on_delete(
+    client, register, auth_headers
+):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    order = _create_order(client, maker)
+    assert client.put(
+        f"{WORK_ORDERS}/{order['id']}", headers=maker, json={"assignee": "赵师傅"}
+    ).status_code == 200
+    assert client.patch(
+        f"{WORK_ORDERS}/{order['id']}/status",
+        headers=maker,
+        json={"status": "in_progress"},
+    ).status_code == 200
+
+    db = SessionLocal()
+    try:
+        db_order = db.query(WorkOrder).filter(WorkOrder.id == order["id"]).one()
+        # 关系按时间正序排列；接口再按时间倒序返回
+        assert [event.action for event in db_order.events] == [
+            "created",
+            "updated",
+            "status_changed",
+        ]
+        db.delete(db_order)
+        db.commit()
+        remaining = (
+            db.query(WorkOrderEvent)
+            .filter(WorkOrderEvent.work_order_id == order["id"])
+            .count()
+        )
+        assert remaining == 0
+    finally:
+        db.close()
+
+
+def test_existing_work_order_response_and_pdf_unchanged(
+    client, register, auth_headers
+):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    order = _create_order(client, maker)
+    expected_fields = {
+        "id",
+        "order_no",
+        "title",
+        "project_id",
+        "bom_id",
+        "quantity",
+        "workshop",
+        "priority",
+        "assignee",
+        "remark",
+        "due_date",
+        "status",
+        "status_updated_at",
+        "created_at",
+        "updated_at",
+    }
+    assert set(order) == expected_fields
+    assert "events" not in order
+
+    detail = client.get(f"{WORK_ORDERS}/{order['id']}", headers=maker)
+    assert detail.status_code == 200
+    assert set(detail.json()) == expected_fields
+
+    listing = client.get(WORK_ORDERS, headers=maker)
+    assert listing.status_code == 200
+    assert set(listing.json()["items"][0]) == expected_fields
+
+    pdf = client.get(f"{WORK_ORDERS}/{order['id']}/pdf", headers=maker)
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.headers["content-disposition"].startswith(
+        f"attachment; filename=work_order_{order['id']}.pdf"
+    )
+    assert pdf.content.startswith(b"%PDF")
+    assert len(pdf.content) > 1000

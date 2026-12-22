@@ -304,6 +304,88 @@
             </p>
           </section>
 
+          <section class="detail-section audit-section" aria-labelledby="order-audit-title">
+            <div class="audit-head">
+              <h3 id="order-audit-title" class="mono">AUDIT / 操作记录</h3>
+              <el-button
+                v-if="!eventsError"
+                link
+                size="small"
+                class="audit-refresh"
+                :loading="eventsLoading"
+                @click="loadEvents(detailOrder.id)"
+              >
+                刷新记录
+              </el-button>
+            </div>
+
+            <div v-if="eventsLoading && !events.length" class="audit-state" role="status">
+              <span class="mono">LOADING / 加载操作记录…</span>
+            </div>
+
+            <div v-else-if="eventsError" class="audit-state audit-error" role="alert">
+              <p class="state-code mono">AUDIT / UNAVAILABLE</p>
+              <strong>操作记录加载失败</strong>
+              <span>{{ eventsError }}</span>
+              <el-button
+                size="small"
+                :loading="eventsLoading"
+                @click="loadEvents(detailOrder.id)"
+              >
+                重试
+              </el-button>
+            </div>
+
+            <div v-else-if="!events.length" class="audit-state audit-empty">
+              <p class="state-code mono">AUDIT / EMPTY</p>
+              <strong>暂无操作记录</strong>
+              <span>旧工单或尚未产生记录，后续创建、编辑与状态流转会自动留痕。</span>
+            </div>
+
+            <ol v-else class="audit-timeline" aria-label="工单操作记录">
+              <li
+                v-for="event in events"
+                :key="event.id"
+                class="audit-item"
+                :class="`is-${event.action}`"
+              >
+                <span class="audit-node" aria-hidden="true"></span>
+                <div class="audit-card">
+                  <div class="audit-row">
+                    <span class="audit-action">{{ eventActionMeta(event.action).label }}</span>
+                    <time class="audit-time mono" :datetime="event.created_at">
+                      {{ formatDateTime(event.created_at) }}
+                    </time>
+                  </div>
+                  <div class="audit-operator">
+                    <span class="audit-operator-label mono">OPERATOR</span>
+                    <span>{{ event.operator_name || '未知操作人' }}</span>
+                  </div>
+                  <div v-if="event.from_status || event.to_status" class="audit-status">
+                    <template v-if="event.from_status">
+                      <el-tag
+                        size="small"
+                        effect="plain"
+                        :type="statusMeta(event.from_status).type"
+                      >
+                        {{ statusMeta(event.from_status).label }}
+                      </el-tag>
+                      <span v-if="event.to_status" class="audit-arrow" aria-hidden="true">→</span>
+                    </template>
+                    <el-tag
+                      v-if="event.to_status"
+                      size="small"
+                      :type="statusMeta(event.to_status).type"
+                    >
+                      {{ statusMeta(event.to_status).label }}
+                    </el-tag>
+                  </div>
+                  <p v-if="event.detail" class="audit-detail">{{ event.detail }}</p>
+                </div>
+              </li>
+            </ol>
+          </section>
+
           <section class="detail-section">
             <h3 class="mono">EXPORT / 导出</h3>
             <div class="export-actions">
@@ -326,6 +408,7 @@ import { Close, Download, Plus, Printer, Refresh, Search } from '@element-plus/i
 import AppShell from '../layouts/AppShell.vue'
 import {
   createWorkOrder,
+  fetchWorkOrderEvents,
   fetchWorkOrderPdf,
   fetchWorkOrders,
   updateWorkOrder,
@@ -383,6 +466,16 @@ const formRules = {
 const detailVisible = ref(false)
 const detailOrder = ref(null)
 const statusUpdating = ref(false)
+const events = ref([])
+const eventsLoading = ref(false)
+const eventsError = ref('')
+let eventsRequestId = 0
+
+const WORK_ORDER_EVENT_ACTIONS = {
+  created: { label: '创建工单' },
+  updated: { label: '编辑工单' },
+  status_changed: { label: '状态流转' },
+}
 
 const canStart = computed(() => detailOrder.value?.status === 'pending')
 const canComplete = computed(() => detailOrder.value?.status === 'in_progress')
@@ -397,6 +490,44 @@ function statusMeta(value) {
 
 function priorityMeta(value) {
   return WORK_ORDER_PRIORITY[value] || { label: value || '—', type: 'info' }
+}
+
+function eventActionMeta(action) {
+  return WORK_ORDER_EVENT_ACTIONS[action] || { label: action || '未知操作' }
+}
+
+function resetEvents() {
+  eventsRequestId += 1
+  events.value = []
+  eventsError.value = ''
+  eventsLoading.value = false
+}
+
+// 拉取工单操作记录：失败只影响时间线区域，不向上抛出，避免阻断工单主流程
+async function loadEvents(orderId) {
+  if (!orderId) return
+  const requestId = ++eventsRequestId
+  eventsLoading.value = true
+  eventsError.value = ''
+  try {
+    const data = await fetchWorkOrderEvents(orderId)
+    if (requestId !== eventsRequestId) return
+    events.value = Array.isArray(data) ? data : data?.items || []
+  } catch {
+    if (requestId !== eventsRequestId) return
+    events.value = []
+    eventsError.value = '操作记录暂时无法加载，不影响工单的查看、编辑与状态流转。'
+    ElMessage.warning('操作记录加载失败，已跳过本次刷新')
+  } finally {
+    if (requestId === eventsRequestId) eventsLoading.value = false
+  }
+}
+
+function showDetail(order) {
+  resetEvents()
+  detailOrder.value = order
+  detailVisible.value = true
+  loadEvents(order.id)
 }
 
 async function loadOrders() {
@@ -534,9 +665,8 @@ async function submitForm() {
       const created = await createWorkOrder({ ...payload, status: 'pending' })
       ElMessage.success(`工单已下发：${created.order_no}`)
       formVisible.value = false
-      detailOrder.value = created
-      detailVisible.value = true
       page.value = 1
+      showDetail(created)
       await loadOrders()
     } catch {
       // 统一错误提示
@@ -552,8 +682,9 @@ async function submitForm() {
     const updated = await updateWorkOrder(editingId.value, payload)
     ElMessage.success('工单已更新')
     formVisible.value = false
+    if (detailOrder.value?.id !== updated.id) resetEvents()
     detailOrder.value = updated
-    await loadOrders()
+    await Promise.all([loadOrders(), loadEvents(updated.id)])
   } catch {
     // 统一错误提示
   } finally {
@@ -562,8 +693,7 @@ async function submitForm() {
 }
 
 function openDetail(order) {
-  detailOrder.value = order
-  detailVisible.value = true
+  showDetail(order)
 }
 
 async function changeStatus(status) {
@@ -591,7 +721,7 @@ async function changeStatus(status) {
     const updated = await updateWorkOrderStatus(detailOrder.value.id, status)
     detailOrder.value = updated
     ElMessage.success(`状态已更新为：${meta.label}`)
-    await loadOrders()
+    await Promise.all([loadOrders(), loadEvents(updated.id)])
   } catch {
     // 统一错误提示
   } finally {
