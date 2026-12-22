@@ -34,10 +34,14 @@ export default defineConfig({
     },
   },
   build: {
+    // Three.js（含 GLTFLoader / OrbitControls / RoomEnvironment）按需分包，
+    // 只在首次进入 3D 预览时加载，单独放宽该懒加载 chunk 的体积提示阈值。
+    chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined
+          if (id.includes('node_modules/three/')) return 'three'
           if (id.includes('element-plus')) return 'element-plus'
           if (
             id.includes('node_modules/vue/') ||
