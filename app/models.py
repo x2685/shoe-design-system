@@ -158,3 +158,28 @@ class WorkOrder(Base):
     status_updated_at = Column(DateTime, default=datetime.now)  # 最近状态变更时间
     created_at = Column(DateTime, default=datetime.now)
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+    events = relationship(
+        "WorkOrderEvent",
+        back_populates="work_order",
+        cascade="all, delete-orphan",
+        order_by="WorkOrderEvent.created_at.asc(), WorkOrderEvent.id.asc()",
+    )
+
+
+class WorkOrderEvent(Base):
+    """车间工单操作审计事件：创建、编辑与状态流转的可追溯记录。"""
+
+    __tablename__ = "work_order_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    work_order_id = Column(Integer, ForeignKey("work_orders.id"), nullable=False, index=True)
+    action = Column(String(32), nullable=False)                # created / updated / status_changed
+    from_status = Column(String(16), nullable=True)            # 状态变更前状态；非状态类事件为空
+    to_status = Column(String(16), nullable=True)              # 状态变更后状态 / 创建时的初始状态
+    operator_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    operator_name = Column(String(60), nullable=False, default="")  # 操作人姓名快照
+    detail = Column(Text, nullable=False, default="")          # 事件说明（如本次编辑的字段）
+    created_at = Column(DateTime, nullable=False, default=datetime.now)
+
+    work_order = relationship("WorkOrder", back_populates="events")

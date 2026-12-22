@@ -364,6 +364,29 @@ class WorkOrderListOut(BaseModel):
     items: List[WorkOrderOut]
 
 
+class WorkOrderEventOut(BaseModel):
+    """工单操作记录：一条可追溯的创建 / 编辑 / 状态流转事件。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    work_order_id: int
+    action: str
+    from_status: Optional[str] = None
+    to_status: Optional[str] = None
+    operator_id: Optional[int] = None
+    operator_name: str = ""
+    detail: str = ""
+    created_at: datetime
+
+
+class WorkOrderEventListOut(BaseModel):
+    """工单操作记录列表：按发生时间倒序（最新在前）。"""
+
+    total: int
+    items: List[WorkOrderEventOut]
+
+
 # ---------------- 用户与权限 ----------------
 class UserRegisterRequest(BaseModel):
     """注册请求。首个注册账号会自动成为管理员。"""

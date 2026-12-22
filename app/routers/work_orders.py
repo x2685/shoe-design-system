@@ -1,4 +1,4 @@
-"""车间工单接口：创建工单、更新状态、查询工单、导出 PDF。"""
+"""车间工单接口：创建工单、更新状态、查询工单、操作记录、导出 PDF。"""
 import uuid
 from datetime import datetime
 from typing import Optional
@@ -9,19 +9,42 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import BomRecord, Project, WorkOrder
+from ..models import BomRecord, Project, User, WorkOrder, WorkOrderEvent
 from ..schemas import (
     WorkOrderCreate,
+    WorkOrderEventListOut,
+    WorkOrderEventOut,
     WorkOrderListOut,
     WorkOrderOut,
     WorkOrderStatusUpdate,
     WorkOrderUpdate,
 )
+from ..security import get_current_user
 from ..services import work_order_pdf
 
 router = APIRouter(prefix="/work-orders", tags=["车间工单"])
 
 _STATUS_PATTERN = "^(pending|in_progress|completed|cancelled)$"
+_STATUS_LABELS = {
+    "pending": "待生产",
+    "in_progress": "生产中",
+    "completed": "已完成",
+    "cancelled": "已取消",
+}
+# 编辑接口可修改的字段及其中文说明（仅用于 updated 事件的 detail）
+_EDITABLE_FIELDS = (
+    ("title", "款式 / 工单标题"),
+    ("quantity", "生产数量"),
+    ("workshop", "生产车间"),
+    ("priority", "优先级"),
+    ("assignee", "负责人"),
+    ("remark", "生产说明"),
+    ("project_id", "关联项目"),
+    ("bom_id", "关联 BOM"),
+    ("due_date", "交货日期"),
+)
+# 这几个字段允许显式传 null 解除原值；其余基础字段传 null 时保持原行为（忽略）
+_NULLABLE_UPDATE_FIELDS = {"project_id", "bom_id", "due_date"}
 
 
 def _to_out(order: WorkOrder) -> WorkOrderOut:
@@ -52,8 +75,47 @@ def _get_or_404(work_order_id: int, db: Session) -> WorkOrder:
     return order
 
 
+def _status_label(value: Optional[str]) -> str:
+    return _STATUS_LABELS.get(value or "", value or "—")
+
+
+def _operator_name(user: User) -> str:
+    """操作人姓名快照：优先显示名称，未填写时回退登录名。"""
+    return (user.display_name or "").strip() or user.username
+
+
+def _add_event(
+    db: Session,
+    *,
+    work_order_id: int,
+    action: str,
+    operator: User,
+    from_status: Optional[str] = None,
+    to_status: Optional[str] = None,
+    detail: str = "",
+    created_at: Optional[datetime] = None,
+) -> WorkOrderEvent:
+    """在当前事务中追加一条审计事件，由调用方统一 commit。"""
+    event = WorkOrderEvent(
+        work_order_id=work_order_id,
+        action=action,
+        from_status=from_status,
+        to_status=to_status,
+        operator_id=operator.id,
+        operator_name=_operator_name(operator),
+        detail=detail,
+        created_at=created_at or datetime.now(),
+    )
+    db.add(event)
+    return event
+
+
 @router.post("", response_model=WorkOrderOut, status_code=201, summary="创建工单")
-def create_work_order(payload: WorkOrderCreate, db: Session = Depends(get_db)):
+def create_work_order(
+    payload: WorkOrderCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """创建车间生产工单，自动生成工单号。"""
     # 校验关联记录，避免产生悬空引用
     if payload.project_id is not None:
@@ -84,6 +146,16 @@ def create_work_order(payload: WorkOrderCreate, db: Session = Depends(get_db)):
         status_updated_at=now,
     )
     db.add(order)
+    db.flush()  # 先取得新工单主键，供事件表外键引用
+    _add_event(
+        db,
+        work_order_id=order.id,
+        action="created",
+        operator=current_user,
+        to_status=order.status or "pending",
+        detail="创建工单",
+        created_at=now,
+    )
     db.commit()
     db.refresh(order)
     return _to_out(order)
@@ -140,6 +212,7 @@ def update_work_order(
     work_order_id: int,
     payload: WorkOrderUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """编辑工单基础信息；状态变更请使用状态更新接口。"""
     order = _get_or_404(work_order_id, db)
@@ -154,17 +227,31 @@ def update_work_order(
         if not exists:
             raise HTTPException(status_code=404, detail="关联 BOM 记录不存在")
 
-    for field in ("title", "quantity", "workshop", "priority", "assignee", "remark"):
-        if field in data and data[field] is not None:
-            setattr(order, field, data[field])
+    # 只有值真正发生变化的字段才写入并计入审计说明；
+    # project_id / bom_id / due_date 允许传 null 以解除关联。
+    changed_fields = []
+    for field, label in _EDITABLE_FIELDS:
+        if field not in data:
+            continue
+        new_value = data[field]
+        if field not in _NULLABLE_UPDATE_FIELDS and new_value is None:
+            continue
+        old_value = getattr(order, field)
+        if old_value != new_value:
+            setattr(order, field, new_value)
+            changed_fields.append((field, label))
 
-    # project_id / bom_id / due_date 允许传 null 以解除关联
-    if "project_id" in data:
-        order.project_id = data["project_id"]
-    if "bom_id" in data:
-        order.bom_id = data["bom_id"]
-    if "due_date" in data:
-        order.due_date = data["due_date"]
+    if changed_fields:
+        detail = "修改字段：" + "、".join(
+            f"{field}（{label}）" for field, label in changed_fields
+        )
+        _add_event(
+            db,
+            work_order_id=order.id,
+            action="updated",
+            operator=current_user,
+            detail=detail,
+        )
 
     db.commit()
     db.refresh(order)
@@ -180,14 +267,54 @@ def update_work_order_status(
     work_order_id: int,
     payload: WorkOrderStatusUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """更新工单状态并记录状态变更时间。"""
+    """更新工单状态、记录状态变更时间并写入审计事件。
+
+    状态与当前值一致时不写入事件，仍按原有行为返回 200 并刷新状态更新时间。
+    """
     order = _get_or_404(work_order_id, db)
+    previous_status = order.status or "pending"
+    now = datetime.now()
     order.status = payload.status
-    order.status_updated_at = datetime.now()
+    order.status_updated_at = now
+    if payload.status != previous_status:
+        _add_event(
+            db,
+            work_order_id=order.id,
+            action="status_changed",
+            operator=current_user,
+            from_status=previous_status,
+            to_status=payload.status,
+            detail=(
+                f"状态由「{_status_label(previous_status)}」"
+                f"变更为「{_status_label(payload.status)}」"
+            ),
+            created_at=now,
+        )
     db.commit()
     db.refresh(order)
     return _to_out(order)
+
+
+@router.get(
+    "/{work_order_id}/events",
+    response_model=WorkOrderEventListOut,
+    summary="查询工单操作记录",
+)
+def list_work_order_events(work_order_id: int, db: Session = Depends(get_db)):
+    """按时间倒序返回工单的创建、编辑与状态流转记录（最新在前）。"""
+    _get_or_404(work_order_id, db)
+    events = (
+        db.query(WorkOrderEvent)
+        .filter(WorkOrderEvent.work_order_id == work_order_id)
+        .order_by(WorkOrderEvent.created_at.desc(), WorkOrderEvent.id.desc())
+        .all()
+    )
+    return WorkOrderEventListOut(
+        total=len(events),
+        items=[WorkOrderEventOut.model_validate(event) for event in events],
+    )
 
 
 @router.get("/{work_order_id}/pdf", summary="导出工单 PDF")
