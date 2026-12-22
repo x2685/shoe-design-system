@@ -50,7 +50,7 @@
 │   ├── index.html
 │   ├── package.json
 │   ├── package-lock.json
-│   ├── vite.config.js                # /api、/static 代理到后端
+│   ├── vite.config.js                # /api、/static 代理；Element Plus 按需引入与 vendor 分包
 │   ├── .env.example                  # VITE_API_BASE
 │   ├── .gitignore
 │   ├── README.md                     # 前端快速启动说明
@@ -58,8 +58,8 @@
 │   │   ├── favicon.svg
 │   │   └── images/                   # 首页轮播图 hero-01/02/03.jpg
 │   └── src/
-│       ├── main.js                   # Pinia / Router / Element Plus 初始化
-│       ├── App.vue
+│       ├── main.js                   # Pinia / Router 初始化（Element Plus 组件按需自动导入）
+│       ├── App.vue                   # 根组件：el-config-provider 中文语言包
 │       ├── api/
 │       │   ├── http.js               # axios、Bearer、401/403 统一处理
 │       │   ├── auth.js
@@ -156,6 +156,8 @@ reportlab>=4.0
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.1",
+    "unplugin-auto-import": "^21.1.0",
+    "unplugin-vue-components": "^32.1.0",
     "vite": "^6.0.7"
   }
 }
@@ -508,8 +510,20 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 | 数据存储 | SQLite + `create_all` | 无迁移工具，不适合高并发多 worker |
 | 权限 | 三角色模块级权限 | 无按用户 / 部门的数据隔离、无细粒度权限 |
 | 认证 | localStorage JWT，默认开发密钥 | 无刷新令牌 / 吊销 / 找回密码，需 HTTPS 与密钥管理 |
-| 前端工程 | Element Plus 全量引入 | 主包体积较大，仍需代码分割优化 |
+| 前端工程 | Element Plus 按需引入、路由懒加载、vendor 分包 | 已移除全局全量注册与全量样式，入口与样式体积显著下降；尚未接入前端单元测试 / E2E 自动化 |
 | 工程化 | 无自动化测试 / CI / 监控 | 目前为本地联调与手工验证 |
+
+前端构建优化效果（已完成）：
+
+| 指标 | 优化前 | 优化后 | 变化 |
+| --- | --- | --- | --- |
+| 主入口 JS `index-*.js` | 1,045.43 kB（gzip 347.13 kB） | 6.62 kB（gzip 2.86 kB） | raw -99.4%，gzip -99.2% |
+| 入口静态依赖 JS 合计（index + vue-vendor + element-plus + vendor） | 1,045.43 kB（gzip 347.13 kB） | 612.29 kB（gzip 207.57 kB） | gzip -40.2% |
+| 入口静态依赖 CSS 合计 | 346.87 kB（gzip 48.40 kB） | 149.54 kB（gzip 22.45 kB） | gzip -53.6% |
+| 入口静态依赖 JS + CSS（gzip） | 395.53 kB | 230.01 kB | -41.9% |
+| 最大构建产物（raw） | 1,045.43 kB（触发 500 kB 警告） | 327.85 kB（element-plus chunk，无警告） | — |
+
+> 优化手段：`unplugin-auto-import` + `unplugin-vue-components`（`ElementPlusResolver`）按需引入组件与 API 并注入样式；`App.vue` 通过 `<el-config-provider :locale="zhCn">` 保留中文语言包；`LoginView` 改为动态 `import()`；`manualChunks` 拆分 `vue-vendor` / `element-plus` / `vendor`。首页额外按需加载 `HomeView` 分包约 6.29 kB（gzip）。
 
 其他说明：
 
@@ -546,7 +560,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
    - 限流、上传病毒扫描、HTTPS、密钥托管、监控与日志。
 
 6. **前端体验**
-   - Element Plus 按需引入与路由级代码分割。
+   - 已完成 Element Plus 按需引入、路由级代码分割与 vendor 分包；后续继续补充构建体积预算与 CI 体积检查。
    - 工作台自动保存草稿、离线恢复、快捷键、移动端适配。
    - 国际化、可访问性、错误边界与端到端自动化测试。
 

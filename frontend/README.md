@@ -80,6 +80,14 @@ npm run preview
 构建产物在 `dist/`。生产部署需由 Nginx 等静态服务器托管，并将 `/api`、`/static`
 反向代理到 FastAPI；history 路由需配置 `try_files $uri $uri/ /index.html;`。
 
+## 构建优化
+
+- Element Plus 按需引入：`unplugin-auto-import` + `unplugin-vue-components`（`ElementPlusResolver`），组件、指令（`v-loading`）与 API（`ElMessage`、`ElMessageBox`）自动导入并注入对应样式；`main.js` 不再全量注册 Element Plus 或引入 `element-plus/dist/index.css`。
+- 中文语言包：`App.vue` 使用 `<el-config-provider :locale="zhCn">` 包裹路由视图，分页、日期选择器、确认框等保持中文。
+- 路由懒加载：全部页面（含 `LoginView`）均通过动态 `import()` 加载。
+- 分包策略：`vite.config.js` 的 `manualChunks` 将 `vue-vendor`、`element-plus`、`vendor` 拆分为独立缓存块。
+- 构建效果：主入口 `index-*.js` 由 1,045.43 kB（gzip 347.13 kB）降至 6.62 kB（gzip 2.86 kB）；入口静态依赖 JS + CSS 的 gzip 总量由约 395.5 kB 降至约 230.0 kB（约 -42%）。以上为 Vite 6 生产构建实测值，具体哈希随构建变化。
+
 ## 说明
 
 - 登录令牌存储于 `localStorage`，请求自动携带 `Authorization: Bearer <token>`。
