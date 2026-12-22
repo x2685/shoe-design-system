@@ -33,7 +33,7 @@
 │   │   ├── projects.py               # 项目新建、保存、列表、详情、删除
 │   │   ├── materials.py              # 素材上传、自动 / 手动标签、检索
 │   │   ├── bom.py                    # BOM 核算、记录列表 / 详情 / 删除 / CSV 导出
-│   │   └── work_orders.py            # 工单创建、编辑、状态、查询、PDF
+│   │   └── work_orders.py            # 工单创建、编辑、状态、操作记录、查询、PDF
 │   ├── services/
 │   │   ├── __init__.py
 │   │   ├── image_model.py            # 文生 / 图生图像模型占位，预留替换点
@@ -330,7 +330,9 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 - 项目：`GET/POST /projects`、`GET/PUT/DELETE /projects/{id}`
 - 素材：`POST /materials/upload`、`GET /materials`、`GET /materials/tags`、`PUT /materials/{id}/tags`
 - BOM：`POST /bom/calculate`、`GET /bom`、`GET /bom/{id}`、`DELETE /bom/{id}`、`GET /bom/{id}/csv`
-- 工单：`POST /work-orders`、`GET /work-orders`、`GET /work-orders/{id}`、`PUT /work-orders/{id}`、`PATCH /work-orders/{id}/status`、`GET /work-orders/{id}/pdf`
+- 工单：`POST /work-orders`、`GET /work-orders`、`GET /work-orders/{id}`、`PUT /work-orders/{id}`、`PATCH /work-orders/{id}/status`、`GET /work-orders/{id}/events`、`GET /work-orders/{id}/pdf`
+
+  其中 `GET /work-orders/{id}/events` 返回该工单的操作记录，按发生时间倒序（最新在前），响应结构为 `{ "total": n, "items": [...] }`。每条记录包含 `action`（`created` / `updated` / `status_changed`）、`from_status`、`to_status`、`operator_id`、`operator_name`（姓名快照）、`detail` 与 `created_at`。权限沿用车间工单模块：未登录 401、设计师 403，版师 / 管理员可访问；工单不存在返回 404。
 
 ---
 
@@ -435,6 +437,26 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 - 在工单预览抽屉点击「编辑工单」，修改数量、车间、负责人、交期、备注等，点击「保存修改」。
 
+操作记录（状态流转审计）：
+
+- 接口：`GET /api/v1/work-orders/{id}/events`，需携带版师或管理员的 Bearer 令牌。
+- 页面入口：在工单列表点击「预览」打开工单预览抽屉，向下查看 **AUDIT / 操作记录** 时间线；也可点击「刷新记录」手动刷新。
+- 时间线按最新在前展示每条记录的**时间、操作人、动作、状态变化与说明**，其中状态标签复用 `workOrderMeta.js` 中的中文标签。动作包括「创建工单」「编辑工单」「状态流转」。
+- 刷新时机：打开预览抽屉、创建并下发工单、编辑保存、状态流转后自动刷新。加载失败时仅在时间线区域提示并可点击「重试」，不会阻断工单查看、编辑、状态流转或 PDF 导出。
+- 旧工单没有历史事件时显示空状态「暂无操作记录」，后续操作仍会正常留痕。
+
+审计记录规则：
+
+| 操作 | 事件 `action` | 状态字段 | `detail` 说明 |
+| --- | --- | --- | --- |
+| 创建工单 | `created` | `from_status` 为空，`to_status` 为初始状态（默认 `pending` 待生产） | 创建工单 |
+| 编辑基础信息 | `updated` | 均为空（编辑接口不修改状态） | 列出本次实际变化的字段，如 `title（款式 / 工单标题）`、`quantity（生产数量）`；支持解除关联的 `project_id` / `bom_id` / `due_date` 传 `null` 也会被记录 |
+| 状态变更 | `status_changed` | `from_status` 为变更前状态，`to_status` 为变更后状态 | 如状态由「待生产」变更为「生产中」 |
+
+- 操作人取当前登录用户，`operator_name` 优先记录 `display_name`，为空时回退 `username`；姓名以快照保存，后续改名不影响历史记录。
+- 编辑时没有任何字段实际变化（空请求或原样提交）不写入 `updated` 事件；状态更新为当前相同状态时仍按原行为返回 200，但不写入 `status_changed` 事件。
+- 事件仅追加、不在工单响应中暴露；现有工单字段、列表 / 详情 / 状态响应结构与工单 PDF 导出保持不变。新表 `work_order_events` 由启动时的 `Base.metadata.create_all` 自动创建，不改动已有表字段，事件随工单 ORM 级联删除。
+
 ### 5.8 导出文件
 
 | 文件 | 入口 | 说明 |
@@ -513,7 +535,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 4. **工单与车间**
    - 服务端工艺 PDF、打印模板、二维码 / 条码。
-   - 排产、工位、进度上报、完工统计、状态审计。
+   - 排产、工位、进度上报、完工统计；在现有创建 / 编辑 / 状态流转审计日志基础上，继续补充筛选、导出与更细粒度的操作追踪。
    - 消息通知、移动端车间扫码、工单撤回 / 作废。
 
 5. **平台与安全**
