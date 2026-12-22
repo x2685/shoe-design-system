@@ -25,6 +25,14 @@ export function updateWorkOrderStatus(id, status) {
   return http.patch(`/work-orders/${id}/status`, { status }).then((response) => response.data)
 }
 
+// 工单操作记录：GET /api/v1/work-orders/{id}/events（按时间倒序）
+// 失败提示由页面自行处理，避免阻断工单主流程或重复弹错
+export function fetchWorkOrderEvents(id) {
+  return http
+    .get(`/work-orders/${id}/events`, { skipErrorMessage: true })
+    .then((response) => response.data)
+}
+
 // 工单 PDF：GET /api/v1/work-orders/{id}/pdf
 export function fetchWorkOrderPdf(id) {
   return http

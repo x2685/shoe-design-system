@@ -222,6 +222,229 @@
   line-height: 1.6;
 }
 
+/* 操作记录 / 时间线 */
+.audit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.audit-head h3 {
+  margin: 0;
+}
+
+.audit-refresh {
+  font-size: 11px;
+}
+
+.audit-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px;
+  border: 1px dashed var(--line);
+  border-radius: 2px;
+  background: #fafbfc;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.audit-state p {
+  margin: 0;
+}
+
+.audit-state strong {
+  color: var(--steel);
+  font-size: 13px;
+}
+
+.audit-state .state-code {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+}
+
+.audit-state.audit-error {
+  border-color: #f0c3b5;
+  background: #fff7f3;
+}
+
+.audit-state.audit-error strong {
+  color: var(--accent-dark);
+}
+
+.audit-state .el-button {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+.audit-timeline {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 0 0 4px;
+  list-style: none;
+}
+
+.audit-item {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding-bottom: 14px;
+}
+
+.audit-item:last-child {
+  padding-bottom: 0;
+}
+
+.audit-item::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  bottom: -2px;
+  left: 4px;
+  width: 1px;
+  background: var(--line);
+}
+
+.audit-item:last-child::before {
+  display: none;
+}
+
+.audit-node {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  background: var(--panel);
+  box-shadow: 0 0 0 3px var(--panel);
+  box-sizing: border-box;
+}
+
+.audit-item.is-created .audit-node {
+  border-color: #2f8f6b;
+  background: #2f8f6b;
+}
+
+.audit-item.is-updated .audit-node {
+  border-color: #3f73a8;
+}
+
+.audit-item.is-status_changed .audit-node {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.audit-card {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-strong);
+  border-radius: 2px;
+  background: #fafbfc;
+}
+
+.audit-item.is-created .audit-card {
+  border-left-color: #2f8f6b;
+}
+
+.audit-item.is-updated .audit-card {
+  border-left-color: #3f73a8;
+}
+
+.audit-item.is-status_changed .audit-card {
+  border-left-color: var(--accent);
+  background: #fffaf7;
+}
+
+.audit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.audit-action {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--steel);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.audit-item.is-created .audit-action {
+  color: #23785a;
+}
+
+.audit-item.is-updated .audit-action {
+  color: #35659a;
+}
+
+.audit-item.is-status_changed .audit-action {
+  color: var(--accent-dark);
+}
+
+.audit-time {
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.audit-operator {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  color: var(--steel);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.audit-operator-label {
+  color: #8a949d;
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+}
+
+.audit-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.audit-arrow {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.audit-detail {
+  margin: 8px 0 0;
+  color: var(--steel);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 720px) {
   .orders-page {
     padding: 20px 16px 48px;
