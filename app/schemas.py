@@ -389,6 +389,18 @@ class UserLoginRequest(BaseModel):
     password: str = Field(..., min_length=1, max_length=64)
 
 
+class UserUpdateRequest(BaseModel):
+    """管理员修改用户请求：只更新传入的字段。"""
+
+    role: Optional[str] = Field(
+        None,
+        pattern="^(designer|pattern_maker|admin)$",
+        description="角色：designer / pattern_maker / admin",
+    )
+    is_active: Optional[bool] = Field(None, description="是否启用")
+    display_name: Optional[str] = Field(None, max_length=60, description="显示名称")
+
+
 class UserOut(BaseModel):
     id: int
     username: str
@@ -397,6 +409,13 @@ class UserOut(BaseModel):
     role_label: str
     is_active: bool
     created_at: datetime
+
+
+class UserListOut(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    items: List[UserOut]
 
 
 class TokenOut(BaseModel):
