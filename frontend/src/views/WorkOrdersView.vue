@@ -409,12 +409,13 @@ import {
   createWorkOrder,
   fetchWorkOrderEvents,
   fetchWorkOrderPdf,
+  fetchWorkOrderProcessPdf,
   fetchWorkOrders,
   updateWorkOrder,
   updateWorkOrderStatus,
 } from '../api/workOrders'
-import { fetchBomRecord, fetchBomRecords } from '../api/bom'
-import { fetchProject, fetchProjects } from '../api/projects'
+import { fetchBomRecords } from '../api/bom'
+import { fetchProjects } from '../api/projects'
 import {
   WORK_ORDER_PRIORITY_OPTIONS,
   WORK_ORDER_STATUS_OPTIONS,
@@ -741,162 +742,16 @@ async function downloadOrderPdf(order) {
   }
 }
 
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (char) => {
-    const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
-    return map[char]
-  })
-}
-
-function absoluteUrl(url) {
-  if (!url) return ''
-  if (/^(https?:|data:)/.test(url)) return url
-  return `${window.location.origin}${url}`
-}
-
-function buildProcessHtml(order, bom, craft) {
-  const statusLabel = statusMeta(order.status).label
-  const priorityLabel = priorityMeta(order.priority).label
-  const pieces = craft?.pieces?.length ? craft.pieces : bom?.pieces || []
-  const pieceRows = pieces
-    .map(
-      (piece) => `<tr>
-        <td>${escapeHtml(piece.name)}</td>
-        <td>${escapeHtml(piece.material || '面料')}</td>
-        <td>${formatDecimal(piece.area_mm2, 2)}</td>
-        <td>${formatDecimal(piece.area_m2, 4)}</td>
-        <td>${formatDecimal(piece.perimeter_mm, 2)}</td>
-      </tr>`,
-    )
-    .join('')
-  const bomRows = (bom?.items || [])
-    .map(
-      (item) => `<tr>
-        <td>${escapeHtml(item.category)}</td>
-        <td>${escapeHtml(item.name)}</td>
-        <td>${escapeHtml(item.spec)}</td>
-        <td>${formatDecimal(item.quantity, 3)} ${escapeHtml(item.unit)}</td>
-        <td>¥${formatDecimal(item.amount, 2)}</td>
-        <td>${escapeHtml(item.remark)}</td>
-      </tr>`,
-    )
-    .join('')
-
-  const craftStats = craft
-    ? `${craft.summary?.piece_count ?? pieces.length} 裁片 / ${craft.summary?.stitch_count ?? 0} 车线 / ${craft.summary?.hole_count ?? 0} 冲孔`
-    : ''
-  const annotated = craft?.annotated_image_url
-    ? `<img src="${escapeHtml(absoluteUrl(craft.annotated_image_url))}" alt="工艺解析标注图" />`
-    : ''
-  const craftText = craft?.craft_text
-    ? `<div class="craft-text">${escapeHtml(craft.craft_text)}</div>`
-    : ''
-  const craftNote = craft
-    ? ''
-    : `<p class="muted">未获取到项目工艺解析结果${bom ? '，以下裁片面积来自 BOM 记录' : ''}。</p>`
-  const bomNote = bom ? '' : '<p class="muted">未关联 BOM 记录。</p>'
-
-  return `<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<title>工艺单_${escapeHtml(order.order_no)}</title>
-<style>
-  @page { size: A4; margin: 14mm; }
-  * { box-sizing: border-box; }
-  body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; color: #111; font-size: 12px; line-height: 1.6; margin: 0; }
-  h1 { margin: 0 0 4px; font-size: 22px; }
-  .meta { margin: 0 0 16px; color: #666; font-size: 10px; letter-spacing: 1px; }
-  h2 { margin: 18px 0 8px; padding-left: 8px; border-left: 3px solid #ff5a1f; font-size: 14px; }
-  table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-  th, td { border: 1px solid #bbb; padding: 6px 8px; font-size: 11px; text-align: left; vertical-align: top; }
-  th { background: #f2f2f2; }
-  .info td:nth-child(odd) { width: 15%; background: #fafafa; color: #555; }
-  .stats { display: flex; gap: 18px; margin: 8px 0; padding: 8px 10px; border: 1px solid #ddd; background: #fafafa; font-size: 11px; }
-  .craft-text { white-space: pre-wrap; border: 1px solid #ddd; background: #fafafa; padding: 10px; font-size: 11px; }
-  img { max-width: 100%; max-height: 300px; object-fit: contain; margin: 8px 0; border: 1px solid #ddd; }
-  .muted { color: #888; font-size: 11px; }
-  .sign { display: flex; justify-content: space-between; margin-top: 30px; font-size: 11px; }
-  .footer { margin-top: 14px; color: #888; font-size: 9px; }
-</style>
-</head>
-<body>
-  <h1>鞋绘智搭 · 生产工艺单</h1>
-  <p class="meta">PROCESS SHEET / ${escapeHtml(order.order_no)}</p>
-
-  <table class="info">
-    <tr><td>工单号</td><td>${escapeHtml(order.order_no)}</td><td>状态</td><td>${escapeHtml(statusLabel)}</td></tr>
-    <tr><td>款式</td><td>${escapeHtml(order.title)}</td><td>优先级</td><td>${escapeHtml(priorityLabel)}</td></tr>
-    <tr><td>数量</td><td>${escapeHtml(order.quantity)} 双</td><td>车间</td><td>${escapeHtml(order.workshop || '—')}</td></tr>
-    <tr><td>负责人</td><td>${escapeHtml(order.assignee || '—')}</td><td>交货日期</td><td>${escapeHtml(order.due_date || '—')}</td></tr>
-    <tr><td>关联项目</td><td>${order.project_id ? `#${order.project_id}` : '—'}</td><td>关联 BOM</td><td>${order.bom_id ? `#${order.bom_id}` : '—'}</td></tr>
-    <tr><td>创建时间</td><td>${escapeHtml(formatDateTime(order.created_at))}</td><td>状态更新</td><td>${escapeHtml(formatDateTime(order.status_updated_at))}</td></tr>
-  </table>
-
-  <h2>工艺解析</h2>
-  ${craftNote}
-  ${craftStats ? `<div class="stats">${escapeHtml(craftStats)}</div>` : ''}
-  ${annotated}
-  ${pieceRows ? `<table><thead><tr><th>裁片</th><th>物料</th><th>面积 mm²</th><th>面积 m²</th><th>周长 mm</th></tr></thead><tbody>${pieceRows}</tbody></table>` : ''}
-  ${craftText}
-
-  <h2>物料清单</h2>
-  ${bomNote}
-  ${bomRows ? `<table><thead><tr><th>类别</th><th>名称</th><th>规格</th><th>用量</th><th>金额</th><th>备注</th></tr></thead><tbody>${bomRows}</tbody></table>` : ''}
-
-  <h2>生产说明</h2>
-  <p>${escapeHtml(order.remark || '无')}</p>
-
-  <div class="sign">
-    <span>制单人：____________</span>
-    <span>审核：____________</span>
-    <span>车间签收：____________</span>
-  </div>
-  <p class="footer">生成时间：${new Date().toLocaleString('zh-CN')}</p>
-</body>
-</html>`
-}
-
 async function exportProcessPdf() {
   const order = detailOrder.value
   if (!order) return
-
-  // 必须在用户点击的同步阶段打开窗口，避免被浏览器拦截
-  const printWindow = window.open('', '_blank')
-  if (!printWindow) {
-    ElMessage.error('浏览器阻止了打印窗口，请允许弹窗后重试')
-    return
+  try {
+    const { blob } = await fetchWorkOrderProcessPdf(order.id)
+    saveBlob(blob, `工艺单_${order.order_no || order.id}.pdf`)
+    ElMessage.success('工艺 PDF 已导出')
+  } catch {
+    // 统一错误提示
   }
-  printWindow.document.write(
-    '<html><head><meta charset="utf-8"><title>工艺单</title></head><body style="font-family:sans-serif;padding:24px;color:#666">正在准备工艺单…</body></html>',
-  )
-  printWindow.document.close()
-
-  let bom = null
-  let project = null
-  if (order.bom_id) {
-    try {
-      bom = await fetchBomRecord(order.bom_id)
-    } catch {
-      bom = null
-    }
-  }
-  if (auth.canUseProjects && order.project_id) {
-    try {
-      project = await fetchProject(order.project_id)
-    } catch {
-      project = null
-    }
-  }
-
-  const html = buildProcessHtml(order, bom, project?.craft_result || null)
-  printWindow.document.open()
-  printWindow.document.write(html)
-  printWindow.document.close()
-  printWindow.setTimeout(() => {
-    printWindow.focus()
-    printWindow.print()
-  }, 600)
 }
 
 onMounted(async () => {

@@ -39,3 +39,10 @@ export function fetchWorkOrderPdf(id) {
     .get(`/work-orders/${id}/pdf`, { responseType: 'blob' })
     .then((response) => ({ blob: response.data, headers: response.headers }))
 }
+
+// 工艺 PDF：GET /api/v1/work-orders/{id}/process-pdf
+export function fetchWorkOrderProcessPdf(id) {
+  return http
+    .get(`/work-orders/${id}/process-pdf`, { responseType: 'blob' })
+    .then((response) => ({ blob: response.data, headers: response.headers }))
+}
