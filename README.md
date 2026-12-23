@@ -343,6 +343,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
   其中 `GET /work-orders/{id}/events` 返回该工单的操作记录，按发生时间倒序（最新在前），响应结构为 `{ "total": n, "items": [...] }`。每条记录包含 `action`（`created` / `updated` / `status_changed`）、`from_status`、`to_status`、`operator_id`、`operator_name`（姓名快照）、`detail` 与 `created_at`。权限沿用车间工单模块：未登录 401、设计师 403，版师 / 管理员可访问；工单不存在返回 404。
 
+  其中 `PATCH /work-orders/{id}/status` 的状态迁移由服务端强校验：仅允许 `pending → in_progress`、`pending → cancelled`、`in_progress → completed`、`in_progress → cancelled`、`cancelled → pending`；提交与当前相同的状态按幂等处理（200、刷新 `status_updated_at`、不写事件）；其余迁移返回 409 且不产生任何写入。
+
 ---
 
 ## 5. 完整测试操作手册
@@ -442,12 +444,19 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 4. 点击「下发工单」并确认。
 5. 创建成功自动打开工单预览抽屉。
 
-状态流转：
+状态流转（服务端强校验，与前端按钮约束保持一致）：
 
-- 待生产 →「开始生产」→ 生产中
-- 生产中 →「标记完成」→ 已完成
-- 待生产 / 生产中 →「取消工单」→ 已取消
-- 已取消 →「恢复待生产」→ 待生产
+| 当前状态 | 允许的目标状态 | 对应操作 |
+| --- | --- | --- |
+| `pending` 待生产 | `in_progress` 生产中、`cancelled` 已取消 | 开始生产、取消工单 |
+| `in_progress` 生产中 | `completed` 已完成、`cancelled` 已取消 | 标记完成、取消工单 |
+| `completed` 已完成 | 无 | 已完成无后续状态操作 |
+| `cancelled` 已取消 | `pending` 待生产 | 恢复待生产 |
+
+- 迁移规则在服务端 `PATCH /api/v1/work-orders/{id}/status` 处生效，绕过前端按钮直接调用 API 同样会被拦截。
+- 非法迁移返回 `409`，`detail` 为可读中文，如 `工单状态不能从「待生产」变更为「已完成」`；请求被拒绝时工单状态、`status_updated_at` 与操作记录均保持不变，不会出现部分写入。
+- 提交与当前相同的状态视为幂等更新：返回 `200` 并刷新 `status_updated_at`，但不写入 `status_changed` 事件。
+- 未知状态值仍返回 `422`；未登录 `401`、设计师 `403`、工单不存在 `404` 的行为不变。
 
 编辑：
 
