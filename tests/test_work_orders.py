@@ -1,8 +1,10 @@
 """车间工单状态流转审计：事件写入、时间线接口、权限与边界行为测试。"""
+import json
+import re
 from datetime import datetime
 
 from app.database import SessionLocal
-from app.models import User, WorkOrder, WorkOrderEvent
+from app.models import BomItem, BomRecord, Project, User, WorkOrder, WorkOrderEvent
 
 WORK_ORDERS = "/api/v1/work-orders"
 
@@ -432,3 +434,206 @@ def test_existing_work_order_response_and_pdf_unchanged(
     )
     assert pdf.content.startswith(b"%PDF")
     assert len(pdf.content) > 1000
+
+
+# ---------------- 工艺 PDF ----------------
+
+CRAFT_PIECES = [
+    {
+        "id": 1,
+        "name": "鞋头片",
+        "material": "超纤网布",
+        "area_mm2": 1280.5,
+        "area_m2": 0.0012805,
+        "perimeter_mm": 142.3,
+    },
+    {
+        "id": 2,
+        "name": "后跟片",
+        "material": "热熔胶膜",
+        "area_mm2": 860.25,
+        "area_m2": 0.0008603,
+        "perimeter_mm": 118.6,
+    },
+]
+
+BOM_PIECES = [
+    {
+        "name": "鞋头片",
+        "material": "面料",
+        "area_mm2": 1280.5,
+        "area_m2": 0.0013,
+        "perimeter_mm": 142.3,
+    },
+    {
+        "name": "后跟片",
+        "material": "面料",
+        "area_mm2": 860.25,
+        "area_m2": 0.0009,
+        "perimeter_mm": 118.6,
+    },
+]
+
+
+def _craft_result(pieces=None):
+    """构造项目 craft_result JSON 文本。"""
+    return json.dumps(
+        {
+            "craft_text": "鞋头片位于前掌区域，需沿轮廓车线加固。\n后跟片采用热熔胶膜复合。",
+            "pieces": pieces if pieces is not None else CRAFT_PIECES,
+            "summary": {"piece_count": 2, "stitch_count": 34, "hole_count": 8},
+        },
+        ensure_ascii=False,
+    )
+
+
+def _seed_project_and_bom(craft_result=None, bom_pieces=None):
+    """在测试库中预置项目与 BOM 记录，返回 (project_id, bom_id)。"""
+    db = SessionLocal()
+    try:
+        project = Project(
+            name="春季网布跑鞋项目",
+            description="工艺 PDF 测试项目",
+            craft_result=_craft_result() if craft_result is None else craft_result,
+        )
+        db.add(project)
+        db.flush()
+
+        bom = BomRecord(
+            project_id=project.id,
+            piece_count=2,
+            net_area_m2=0.0321,
+            gross_area_m2=0.0347,
+            fabric_length_m=0.0248,
+            total_cost=36.5,
+            pieces_json=json.dumps(
+                BOM_PIECES if bom_pieces is None else bom_pieces, ensure_ascii=False
+            ),
+            summary_text="测试核算说明",
+        )
+        db.add(bom)
+        db.flush()
+
+        db.add_all([
+            BomItem(
+                bom_id=bom.id,
+                category="面料",
+                name="超纤网布",
+                spec="1.4m 门幅",
+                quantity=0.0248,
+                unit="米",
+                amount=12.4,
+                remark="主面料",
+            ),
+            BomItem(
+                bom_id=bom.id,
+                category="辅料",
+                name="鞋带",
+                spec="120cm 圆形",
+                quantity=2,
+                unit="个",
+                amount=3.2,
+                remark="",
+            ),
+        ])
+        db.commit()
+        return project.id, bom.id
+    finally:
+        db.close()
+
+
+def _assert_pdf_response(response, order_id):
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "application/pdf"
+    disposition = response.headers["content-disposition"]
+    assert disposition.startswith(
+        f"attachment; filename=process_sheet_{order_id}.pdf"
+    )
+    # 中文文件名按 RFC 5987 编码，保留 UTF-8 前缀
+    assert "filename*=UTF-8''" in disposition
+    assert response.content.startswith(b"%PDF")
+    assert len(response.content) > 1000
+
+
+def test_process_pdf_without_project_and_bom(client, register, auth_headers):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    order = _create_order(client, maker)
+
+    response = client.get(f"{WORK_ORDERS}/{order['id']}/process-pdf", headers=maker)
+    _assert_pdf_response(response, order["id"])
+
+
+def test_process_pdf_with_project_craft_and_bom(client, register, auth_headers):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    project_id, bom_id = _seed_project_and_bom()
+    order = _create_order(client, maker, project_id=project_id, bom_id=bom_id)
+
+    response = client.get(f"{WORK_ORDERS}/{order['id']}/process-pdf", headers=maker)
+    _assert_pdf_response(response, order["id"])
+
+
+def test_process_pdf_falls_back_to_bom_pieces_without_craft(
+    client, register, auth_headers
+):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    project_id, bom_id = _seed_project_and_bom(craft_result="")
+    order = _create_order(client, maker, project_id=project_id, bom_id=bom_id)
+
+    response = client.get(f"{WORK_ORDERS}/{order['id']}/process-pdf", headers=maker)
+    _assert_pdf_response(response, order["id"])
+
+
+def test_process_pdf_tolerates_invalid_craft_json(client, register, auth_headers):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    project_id, bom_id = _seed_project_and_bom(craft_result="{not-a-json")
+    order = _create_order(client, maker, project_id=project_id, bom_id=bom_id)
+
+    response = client.get(f"{WORK_ORDERS}/{order['id']}/process-pdf", headers=maker)
+    _assert_pdf_response(response, order["id"])
+
+
+def test_process_pdf_paginates_long_piece_table(client, register, auth_headers):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    long_pieces = [
+        {
+            "name": f"裁片 {index}",
+            "material": "复合面料",
+            "area_mm2": 1000 + index,
+            "area_m2": 0.001 + index / 1_000_000,
+            "perimeter_mm": 100 + index,
+        }
+        for index in range(1, 61)
+    ]
+    project_id, bom_id = _seed_project_and_bom(
+        craft_result=_craft_result(pieces=long_pieces), bom_pieces=long_pieces
+    )
+    order = _create_order(client, maker, project_id=project_id, bom_id=bom_id)
+
+    response = client.get(f"{WORK_ORDERS}/{order['id']}/process-pdf", headers=maker)
+    _assert_pdf_response(response, order["id"])
+
+    # 长表格自动分页：页数应大于 1
+    page_counts = [int(value) for value in re.findall(rb"/Count (\d+)", response.content)]
+    assert page_counts and max(page_counts) > 1
+
+
+def test_process_pdf_permissions_and_missing_order(client, register, auth_headers):
+    tokens = _tokens(register, auth_headers)
+    order = _create_order(client, tokens["maker"])
+    url = f"{WORK_ORDERS}/{order['id']}/process-pdf"
+
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers={"Authorization": "Bearer invalid-token"}).status_code == 401
+    assert client.get(url, headers=tokens["designer"]).status_code == 403
+
+    missing = client.get(f"{WORK_ORDERS}/999999/process-pdf", headers=tokens["maker"])
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "工单不存在"
+
+    assert client.get(url, headers=tokens["maker"]).status_code == 200
+    assert client.get(url, headers=tokens["admin"]).status_code == 200
