@@ -987,3 +987,186 @@ button {
     padding: 32px 24px;
   }
 }
+
+/* ---------- 403 / 404 错误页 ---------- */
+.err-page {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0 12px;
+}
+
+.err-card {
+  position: relative;
+  width: 100%;
+  max-width: 760px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  border-radius: 3px;
+  background: var(--panel);
+  padding: 44px 46px 38px;
+}
+
+.err-card::after {
+  position: absolute;
+  right: -48px;
+  bottom: -56px;
+  width: 230px;
+  height: 230px;
+  background-image:
+    linear-gradient(var(--grid-light) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-light) 1px, transparent 1px);
+  background-size: 22px 22px;
+  content: "";
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.err-code {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(64px, 12vw, 104px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.err-code span {
+  color: var(--accent);
+}
+
+.err-card h1 {
+  margin: 18px 0 10px;
+  font-size: 26px;
+  letter-spacing: -0.01em;
+}
+
+.err-desc {
+  max-width: 540px;
+  margin: 0 0 18px;
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+.err-path,
+.boundary-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin: 0 0 22px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--steel);
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 7px 10px;
+  word-break: break-all;
+}
+
+.err-path b,
+.boundary-path b {
+  color: var(--muted);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+}
+
+.err-actions,
+.boundary-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.err-actions .el-button + .el-button,
+.boundary-actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+.err-foot,
+.boundary-foot {
+  margin: 20px 0 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+/* ---------- 全局错误边界 ---------- */
+.boundary-page {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 32px 20px;
+  background-color: #12161b;
+  color: #f4f5f6;
+}
+
+.boundary-card {
+  width: 100%;
+  max-width: 580px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 3px solid var(--accent);
+  border-radius: 3px;
+  background: rgba(23, 28, 34, 0.92);
+  padding: 40px 38px 34px;
+}
+
+.boundary-code {
+  margin: 0;
+  color: var(--accent);
+  font-size: clamp(40px, 8vw, 64px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.boundary-card h1 {
+  margin: 14px 0 10px;
+  font-size: 26px;
+}
+
+.boundary-desc {
+  margin: 0 0 18px;
+  color: #aab3bb;
+  line-height: 1.8;
+}
+
+.boundary-path {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd3da;
+}
+
+.boundary-path b {
+  color: #78838d;
+}
+
+.boundary-foot {
+  color: #78838d;
+}
+
+@media (max-width: 780px) {
+  .err-page {
+    padding: 8px 0;
+  }
+
+  .err-card {
+    padding: 30px 22px 26px;
+  }
+
+  .err-card h1 {
+    font-size: 22px;
+  }
+
+  .boundary-card {
+    padding: 30px 22px 26px;
+  }
+
+  .boundary-card h1 {
+    font-size: 22px;
+  }
+}
