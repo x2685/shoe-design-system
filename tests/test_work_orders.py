@@ -1,10 +1,39 @@
 """车间工单状态流转审计：事件写入、时间线接口、权限与边界行为测试。"""
 from datetime import datetime
 
+import pytest
+
 from app.database import SessionLocal
 from app.models import User, WorkOrder, WorkOrderEvent
 
 WORK_ORDERS = "/api/v1/work-orders"
+
+STATUS_LABELS = {
+    "pending": "待生产",
+    "in_progress": "生产中",
+    "completed": "已完成",
+    "cancelled": "已取消",
+}
+
+# 前端业务允许的迁移：服务端必须逐条放行并写入审计事件
+ALLOWED_TRANSITIONS = [
+    ("pending", "in_progress"),
+    ("in_progress", "completed"),
+    ("pending", "cancelled"),
+    ("in_progress", "cancelled"),
+    ("cancelled", "pending"),
+]
+
+# 前端按钮不会产生、服务端必须拦截的迁移
+ILLEGAL_TRANSITIONS = [
+    ("pending", "completed"),
+    ("completed", "pending"),
+    ("completed", "in_progress"),
+    ("completed", "cancelled"),
+    ("cancelled", "in_progress"),
+    ("cancelled", "completed"),
+    ("in_progress", "pending"),
+]
 
 
 def _tokens(register, auth_headers):
@@ -432,3 +461,115 @@ def test_existing_work_order_response_and_pdf_unchanged(
     )
     assert pdf.content.startswith(b"%PDF")
     assert len(pdf.content) > 1000
+
+
+@pytest.mark.parametrize("from_status,to_status", ALLOWED_TRANSITIONS)
+def test_allowed_status_transition_succeeds_and_records_event(
+    client, register, auth_headers, from_status, to_status
+):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    order = _create_order(client, maker, status=from_status)
+    before = client.get(f"{WORK_ORDERS}/{order['id']}", headers=maker).json()
+
+    response = client.patch(
+        f"{WORK_ORDERS}/{order['id']}/status",
+        headers=maker,
+        json={"status": to_status},
+    )
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated["status"] == to_status
+    # 合法迁移仍刷新状态更新时间
+    assert datetime.fromisoformat(updated["status_updated_at"]) > datetime.fromisoformat(
+        before["status_updated_at"]
+    )
+
+    data = _events(client, order["id"], maker)
+    assert data["total"] == 2
+    latest, created = data["items"]
+    assert latest["action"] == "status_changed"
+    assert latest["from_status"] == from_status
+    assert latest["to_status"] == to_status
+    assert latest["detail"] == (
+        f"状态由「{STATUS_LABELS[from_status]}」变更为「{STATUS_LABELS[to_status]}」"
+    )
+    assert created["action"] == "created"
+    assert created["to_status"] == from_status
+
+
+@pytest.mark.parametrize("from_status,to_status", ILLEGAL_TRANSITIONS)
+def test_illegal_status_transition_returns_409_without_side_effects(
+    client, register, auth_headers, from_status, to_status
+):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    order = _create_order(client, maker, status=from_status)
+    before = client.get(f"{WORK_ORDERS}/{order['id']}", headers=maker).json()
+
+    response = client.patch(
+        f"{WORK_ORDERS}/{order['id']}/status",
+        headers=maker,
+        json={"status": to_status},
+    )
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == (
+        f"工单状态不能从「{STATUS_LABELS[from_status]}」"
+        f"变更为「{STATUS_LABELS[to_status]}」"
+    )
+
+    # 工单状态、时间戳与事件数量均不得被非法请求改动
+    after = client.get(f"{WORK_ORDERS}/{order['id']}", headers=maker).json()
+    assert after["status"] == from_status
+    assert after["status_updated_at"] == before["status_updated_at"]
+    assert after["updated_at"] == before["updated_at"]
+    assert _events(client, order["id"], maker)["total"] == 1
+
+    db = SessionLocal()
+    try:
+        db_order = db.query(WorkOrder).filter(WorkOrder.id == order["id"]).one()
+        assert db_order.status == from_status
+        assert db_order.status_updated_at == datetime.fromisoformat(
+            before["status_updated_at"]
+        )
+        assert (
+            db.query(WorkOrderEvent)
+            .filter(WorkOrderEvent.work_order_id == order["id"])
+            .count()
+        ) == 1
+    finally:
+        db.close()
+
+    # 拦截后合法迁移仍可正常进行，避免残留事务影响后续请求
+    follow_up_target = {"pending": "cancelled", "in_progress": "cancelled", "cancelled": "pending"}
+    if from_status in follow_up_target:
+        follow_up = client.patch(
+            f"{WORK_ORDERS}/{order['id']}/status",
+            headers=maker,
+            json={"status": follow_up_target[from_status]},
+        )
+        assert follow_up.status_code == 200, follow_up.text
+
+
+@pytest.mark.parametrize("status", ["pending", "in_progress", "completed", "cancelled"])
+def test_same_status_update_is_idempotent(client, register, auth_headers, status):
+    tokens = _tokens(register, auth_headers)
+    maker = tokens["maker"]
+    order = _create_order(client, maker, status=status)
+    before = client.get(f"{WORK_ORDERS}/{order['id']}", headers=maker).json()
+
+    response = client.patch(
+        f"{WORK_ORDERS}/{order['id']}/status",
+        headers=maker,
+        json={"status": status},
+    )
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated["status"] == status
+    assert datetime.fromisoformat(updated["status_updated_at"]) > datetime.fromisoformat(
+        before["status_updated_at"]
+    )
+
+    data = _events(client, order["id"], maker)
+    assert data["total"] == 1
+    assert data["items"][0]["action"] == "created"
