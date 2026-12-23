@@ -20,7 +20,7 @@ from ..schemas import (
     WorkOrderUpdate,
 )
 from ..security import get_current_user
-from ..services import work_order_pdf
+from ..services import work_order_pdf, work_order_process_pdf
 
 router = APIRouter(prefix="/work-orders", tags=["车间工单"])
 
@@ -332,6 +332,39 @@ def export_work_order_pdf(work_order_id: int, db: Session = Depends(get_db)):
     filename = f"工单_{order.order_no}.pdf"
     disposition = (
         f"attachment; filename=work_order_{order.id}.pdf; "
+        f"filename*=UTF-8''{quote(filename)}"
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": disposition},
+    )
+
+
+@router.get("/{work_order_id}/process-pdf", summary="导出工艺 PDF")
+def export_work_order_process_pdf(work_order_id: int, db: Session = Depends(get_db)):
+    """生成工艺 PDF：工单基本信息 + 项目工艺解析 + 关联 BOM 物料清单。
+
+    未关联项目 / BOM 或工艺解析 JSON 非法时按空数据生成，仍返回可下载的 PDF。
+    """
+    order = _get_or_404(work_order_id, db)
+
+    project = None
+    if order.project_id is not None:
+        project = db.query(Project).filter(Project.id == order.project_id).first()
+
+    bom_record = None
+    if order.bom_id is not None:
+        bom_record = db.query(BomRecord).filter(BomRecord.id == order.bom_id).first()
+
+    pdf_bytes = work_order_process_pdf.build_work_order_process_pdf(
+        order, project, bom_record
+    )
+
+    # 中文文件名使用 RFC 5987 编码，同时提供 ASCII 兜底文件名
+    filename = f"工艺单_{order.order_no}.pdf"
+    disposition = (
+        f"attachment; filename=process_sheet_{order.id}.pdf; "
         f"filename*=UTF-8''{quote(filename)}"
     )
     return Response(
