@@ -59,6 +59,22 @@ Vite 代理已经配置：
 
 跨域部署可复制 `.env.example` 为 `.env.local`，按需设置 `VITE_API_BASE`。
 
+## 测试
+
+```bash
+npm run test        # 单次运行全部单元测试
+npm run test:watch  # 监听模式
+```
+
+- 测试基座：Vitest + jsdom + `@vue/test-utils`，配置见 `vitest.config.js`（沿用 `@vitejs/plugin-vue`），依赖仅位于 `devDependencies`。
+- 用例组织：统一放在与源码同级的 `__tests__` 目录，文件名为 `*.spec.js`（`src/**/__tests__/*.spec.js`）。
+- 当前覆盖：
+  - `src/data/__tests__/workOrderMeta.spec.js`：工单状态 / 优先级元数据与选项、审计事件动作标签、未知值安全回退。
+  - `src/utils/__tests__/workOrderActions.spec.js`：工单状态按钮可用条件（`src/utils/workOrderActions.js`，页面与测试共用）。
+  - `src/utils/__tests__/format.spec.js`：`padId`、`formatDateTime`、`formatDecimal`、`formatFileSize` 的正常与空值输入。
+  - `src/stores/__tests__/auth.spec.js`：`canUseProjects` / `canUseBom` / `canUseWorkOrders` 在三种角色下的权限结果。
+- 所有测试在本地 jsdom 环境离线、确定性运行，不访问真实后端、模型服务或网络，不写入 `data/`、`static/`。
+
 ## 角色可见性
 
 | 页面 / 功能 | 设计师 | 工厂版师 | 管理员 |
