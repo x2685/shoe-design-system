@@ -17,7 +17,7 @@ Vue 3 + Element Plus + Three.js 前端，对接鞋绘智搭 FastAPI 后端。
   - 右侧：工艺解析（裁片 / 车线 / 冲孔 / 风险提示）
 - `/materials` 素材库（上传、自动标签、检索、作为参考图进入工作台）
 - `/bom` BOM 物料核算（裁片来源、面料 / 辅料、损耗、CSV 导出）
-- `/work-orders` 车间工单（预览、编辑、下发、状态流转、工单 / 工艺 PDF）
+- `/work-orders` 车间工单（预览、编辑、下发、状态流转、工单 / 工艺 PDF 后端下载）
 
 UI 风格：简约工业风（深色导航、钢灰质感、安全橙强调色、等宽字体标签、蓝图网格）。
 
@@ -97,6 +97,6 @@ npm run preview
 - 工作台编辑中的改动会按项目防抖写入 `localStorage` 草稿，刷新或重进项目时可选择恢复或丢弃；保存版本后会清理草稿，有未保存改动离开页面时会二次确认。
 - 工作台 3D 预览内置 3 个 GLB 鞋款，支持 360° 旋转、滚轮缩放、自动旋转、视角重置与经典板鞋三配色切换；模型来源与许可见 `public/models/LICENSES.md`。
 - 首页轮播图为本地示例素材（`public/images/hero-01~03.jpg`），可替换为品牌图片。
-- 工艺 PDF 通过浏览器打印窗口“另存为 PDF”；工单 PDF 由后端直接生成。
+- 工单 PDF 与工艺 PDF 均由后端 ReportLab 生成，页面按钮通过 `GET /api/v1/work-orders/{id}/pdf`、`GET /api/v1/work-orders/{id}/process-pdf` 下载 Blob，不再打开浏览器打印窗口。
 - 素材库的删除接口后端已具备但前端暂无入口；BOM 历史记录已支持前端删除。
 - 完整部署、测试步骤与已知局限见根目录 README。

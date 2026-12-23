@@ -339,9 +339,11 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 - 项目：`GET/POST /projects`、`GET/PUT/DELETE /projects/{id}`
 - 素材：`POST /materials/upload`、`GET /materials`、`GET /materials/tags`、`PUT /materials/{id}/tags`
 - BOM：`POST /bom/calculate`、`GET /bom`、`GET /bom/{id}`、`DELETE /bom/{id}`、`GET /bom/{id}/csv`
-- 工单：`POST /work-orders`、`GET /work-orders`、`GET /work-orders/{id}`、`PUT /work-orders/{id}`、`PATCH /work-orders/{id}/status`、`GET /work-orders/{id}/events`、`GET /work-orders/{id}/pdf`
+- 工单：`POST /work-orders`、`GET /work-orders`、`GET /work-orders/{id}`、`PUT /work-orders/{id}`、`PATCH /work-orders/{id}/status`、`GET /work-orders/{id}/events`、`GET /work-orders/{id}/pdf`、`GET /work-orders/{id}/process-pdf`
 
   其中 `GET /work-orders/{id}/events` 返回该工单的操作记录，按发生时间倒序（最新在前），响应结构为 `{ "total": n, "items": [...] }`。每条记录包含 `action`（`created` / `updated` / `status_changed`）、`from_status`、`to_status`、`operator_id`、`operator_name`（姓名快照）、`detail` 与 `created_at`。权限沿用车间工单模块：未登录 401、设计师 403，版师 / 管理员可访问；工单不存在返回 404。
+
+  `GET /work-orders/{id}/pdf` 与 `GET /work-orders/{id}/process-pdf` 均由后端 ReportLab 直接生成 PDF（`application/pdf`），下载文件名分别为 `工单_{order_no}.pdf`、`工艺单_{order_no}.pdf`（含 ASCII 兜底与 RFC 5987 中文文件名）。工艺 PDF 汇总工单基本信息、关联项目的工艺解析（摘要 / 说明 / 裁片表）与关联 BOM 的物料清单；项目或 BOM 缺失、`craft_result` / `pieces_json` 为空或 JSON 非法时按空数据处理，仍返回可下载的 PDF。
 
 ---
 
@@ -478,15 +480,22 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 | 文件 | 入口 | 说明 |
 | --- | --- | --- |
 | 工单 PDF | 工单预览 →「导出工单 PDF」 | 后端 ReportLab 生成，含工单信息与关联 BOM |
-| 工艺 PDF | 工单预览 →「导出工艺 PDF」 | 打开打印页，浏览器打印对话框选择「另存为 PDF」 |
+| 工艺 PDF | 工单预览 →「导出工艺 PDF」 | 后端 `GET /api/v1/work-orders/{id}/process-pdf` 直接返回 PDF 并由浏览器下载，不依赖打印窗口 |
 | BOM CSV | BOM 页面 →「导出 CSV」 | 后端生成，含核算摘要、面料 / 辅料明细、裁片明细，UTF-8 带 BOM |
 
-工艺 PDF 内容：
+工艺 PDF 内容（后端生成，A4）：
 
-- 工单信息、状态、交期、关联项目 / BOM
-- 工艺解析统计、标注图、裁片面积、工艺文字（管理员可读取项目解析）
-- BOM 物料明细（如已关联）
-- 签字栏与生成时间
+- 工单信息：工单号、款式、状态、优先级、数量、车间、负责人、交货日期、创建时间、状态更新时间、关联项目 / BOM
+- 工艺解析摘要：裁片 / 车线 / 冲孔数量，以及识别文字说明
+- 裁片明细表：裁片、物料、面积 mm² / m²、周长 mm；项目无工艺解析时回退到 BOM 裁片，并提示「未获取到项目工艺解析结果」
+- 物料清单：类别、名称、规格、用量 + 单位、金额、备注，附面积与预估金额摘要；未关联 BOM 时给出说明
+- 生产说明、制单人 / 审核 / 车间签收栏与生成时间
+
+工艺 PDF 的数据容错：
+
+- 未关联项目或 BOM 时仍正常生成，页面以文字说明代替对应区块，不会返回 500。
+- `Project.craft_result`、`BomRecord.pieces_json` 按 JSON 文本解析，空值或非法 JSON 一律按空工艺处理。
+- 长表格使用重复表头自动分页，中文使用与工单 PDF 相同的中文字体探测与回退策略。
 
 ### 5.9 角色边界验证
 
@@ -503,7 +512,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 - 工作台可切换到 3D 预览，拖动旋转 / 缩放模型并切换鞋款与配色。
 - BOM 结果包含面料 / 辅料行，CSV 可下载并打开。
 - 工单创建后可编辑、状态可流转，工单 PDF 可下载。
-- 工艺 PDF 打印页包含工艺与物料两个区块。
+- 工艺 PDF 直接由后端下载，内容包含工单信息、工艺解析与物料清单两个区块。
 - 控制台无 JS 报错。
 
 ---
@@ -518,7 +527,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 | 图生图 / 局部重绘 | 裁剪选区 + 图生图 + 叠加 | 无 mask 接口，局部融合为简化实现 |
 | 工艺解析 | Canny / 轮廓 / 霍夫变换模拟 | 非训练模型，复杂图片精度有限 |
 | BOM | 面积 × 损耗 × 门幅利用率 + 经验辅料；CSV 由服务端导出；历史记录支持删除 | 无真实物料库、排料、多层/多料核算 |
-| 工单 PDF | 后端 ReportLab | 工艺 PDF 依赖浏览器打印另存 |
+| 工单 / 工艺 PDF | 后端 ReportLab 生成工单 PDF 与工艺 PDF，均由下载接口返回 | 工艺 PDF 暂不嵌入工艺解析标注图，模板字段固定 |
 | 素材标签 | 颜色 / 背景 / 纹理 / 构图规则 | 非图像分类模型，标签粒度有限 |
 | 数据存储 | SQLite + `create_all` | 无迁移工具，不适合高并发多 worker |
 | 权限 | 三角色模块级权限 | 无按用户 / 部门的数据隔离、无细粒度权限 |
@@ -545,7 +554,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 - 公开注册仅开放设计师 / 工厂版师；管理员由首个注册账号自动获得，或由现有管理员创建。
 - 素材库的删除接口已存在，但前端暂未提供删除入口；BOM 历史记录已提供前端删除入口。
-- 工艺 PDF 使用浏览器打印窗口导出，不是后端直接返回 PDF。
+- 工艺 PDF 与工单 PDF 均由后端直接返回，不再依赖浏览器打印窗口；工艺 PDF 暂不嵌入工艺解析标注图。
 - 文件上传限制 15MB，静态资源公开访问。
 
 ### 6.2 后续迭代方向
@@ -566,7 +575,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
    - 服务端生成 Excel / PDF，BOM 版本与审批。
 
 4. **工单与车间**
-   - 服务端工艺 PDF、打印模板、二维码 / 条码。
+   - 工艺 PDF 模板版本化 / 多语言、二维码 / 条码、嵌入工艺标注图。
    - 排产、工位、进度上报、完工统计；在现有创建 / 编辑 / 状态流转审计日志基础上，继续补充筛选、导出与更细粒度的操作追踪。
    - 消息通知、移动端车间扫码、工单撤回 / 作废。
 
