@@ -416,13 +416,20 @@ import {
 import { fetchBomRecord, fetchBomRecords } from '../api/bom'
 import { fetchProject, fetchProjects } from '../api/projects'
 import {
-  WORK_ORDER_PRIORITY,
   WORK_ORDER_PRIORITY_OPTIONS,
-  WORK_ORDER_STATUS,
   WORK_ORDER_STATUS_OPTIONS,
+  getWorkOrderEventActionMeta,
+  getWorkOrderPriorityMeta,
+  getWorkOrderStatusMeta,
 } from '../data/workOrderMeta'
 import { useAuthStore } from '../stores/auth'
 import { formatDateTime, formatDecimal, padId } from '../utils/format'
+import {
+  canCancelWorkOrder,
+  canCompleteWorkOrder,
+  canRestoreWorkOrder,
+  canStartWorkOrder,
+} from '../utils/workOrderActions'
 import '../styles/workOrders.css'
 
 const auth = useAuthStore()
@@ -470,30 +477,14 @@ const eventsLoading = ref(false)
 const eventsError = ref('')
 let eventsRequestId = 0
 
-const WORK_ORDER_EVENT_ACTIONS = {
-  created: { label: '创建工单' },
-  updated: { label: '编辑工单' },
-  status_changed: { label: '状态流转' },
-}
+const canStart = computed(() => canStartWorkOrder(detailOrder.value?.status))
+const canComplete = computed(() => canCompleteWorkOrder(detailOrder.value?.status))
+const canCancel = computed(() => canCancelWorkOrder(detailOrder.value?.status))
+const canReset = computed(() => canRestoreWorkOrder(detailOrder.value?.status))
 
-const canStart = computed(() => detailOrder.value?.status === 'pending')
-const canComplete = computed(() => detailOrder.value?.status === 'in_progress')
-const canCancel = computed(() =>
-  ['pending', 'in_progress'].includes(detailOrder.value?.status),
-)
-const canReset = computed(() => detailOrder.value?.status === 'cancelled')
-
-function statusMeta(value) {
-  return WORK_ORDER_STATUS[value] || { label: value || '—', type: 'info' }
-}
-
-function priorityMeta(value) {
-  return WORK_ORDER_PRIORITY[value] || { label: value || '—', type: 'info' }
-}
-
-function eventActionMeta(action) {
-  return WORK_ORDER_EVENT_ACTIONS[action] || { label: action || '未知操作' }
-}
+const statusMeta = getWorkOrderStatusMeta
+const priorityMeta = getWorkOrderPriorityMeta
+const eventActionMeta = getWorkOrderEventActionMeta
 
 function resetEvents() {
   eventsRequestId += 1
