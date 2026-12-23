@@ -31,6 +31,13 @@ _STATUS_LABELS = {
     "completed": "已完成",
     "cancelled": "已取消",
 }
+# 服务端状态机：允许的迁移（单一事实来源，与前端按钮约束保持一致）
+ALLOWED_STATUS_TRANSITIONS = {
+    "pending": {"in_progress", "cancelled"},
+    "in_progress": {"completed", "cancelled"},
+    "completed": set(),
+    "cancelled": {"pending"},
+}
 # 编辑接口可修改的字段及其中文说明（仅用于 updated 事件的 detail）
 _EDITABLE_FIELDS = (
     ("title", "款式 / 工单标题"),
@@ -77,6 +84,25 @@ def _get_or_404(work_order_id: int, db: Session) -> WorkOrder:
 
 def _status_label(value: Optional[str]) -> str:
     return _STATUS_LABELS.get(value or "", value or "—")
+
+
+def _ensure_transition_allowed(current_status: str, target_status: str) -> None:
+    """校验状态迁移是否合法；非法迁移抛出 409。
+
+    目标状态等于当前状态时按幂等更新放行，其余仅允许
+    ALLOWED_STATUS_TRANSITIONS 中声明的迁移。
+    """
+    if target_status == current_status:
+        return
+    if target_status in ALLOWED_STATUS_TRANSITIONS.get(current_status, set()):
+        return
+    raise HTTPException(
+        status_code=409,
+        detail=(
+            f"工单状态不能从「{_status_label(current_status)}」"
+            f"变更为「{_status_label(target_status)}」"
+        ),
+    )
 
 
 def _operator_name(user: User) -> str:
@@ -262,6 +288,7 @@ def update_work_order(
     "/{work_order_id}/status",
     response_model=WorkOrderOut,
     summary="更新工单状态",
+    responses={409: {"description": "当前状态不允许迁移到目标状态"}},
 )
 def update_work_order_status(
     work_order_id: int,
@@ -271,10 +298,14 @@ def update_work_order_status(
 ):
     """更新工单状态、记录状态变更时间并写入审计事件。
 
+    仅允许 pending → in_progress / cancelled、in_progress → completed / cancelled、
+    cancelled → pending；非法迁移返回 409，且不修改状态、时间戳与审计事件。
     状态与当前值一致时不写入事件，仍按原有行为返回 200 并刷新状态更新时间。
     """
     order = _get_or_404(work_order_id, db)
     previous_status = order.status or "pending"
+    # 非法迁移必须在任何写入之前拦截，避免状态 / 时间戳 / 审计事件被部分修改
+    _ensure_transition_allowed(previous_status, payload.status)
     now = datetime.now()
     order.status = payload.status
     order.status_updated_at = now
